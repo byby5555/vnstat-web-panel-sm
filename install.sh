@@ -72,8 +72,12 @@ detect_web_group(){
   echo "root"
 }
 
+LIGHTTPD_CONF="/etc/lighttpd/lighttpd.conf"
+LIGHTTPD_CONF_BACKUP="/etc/lighttpd/lighttpd.conf.vnstat-web-orig"
+
 repair_lighttpd_main_conf(){
-  local conf="/etc/lighttpd/lighttpd.conf" backup
+  # $1 = 面板端口；重建配置时必须用真实端口，不能写死 8888
+  local port="${1:-8888}" conf="$LIGHTTPD_CONF" backup
   install -d -m 755 /etc/lighttpd/conf-enabled /etc/lighttpd/conf-available
   if [[ -f "$conf" ]] && lighttpd -tt -f "$conf" >/dev/null 2>&1; then
     return 0
@@ -87,7 +91,7 @@ repair_lighttpd_main_conf(){
     log "未找到 lighttpd 主配置，正在创建最小配置"
   fi
 
-  cat > "$conf" <<'EOF_LIGHTTPD'
+  cat > "$conf" <<EOF_LIGHTTPD
 server.modules = (
   "mod_indexfile",
   "mod_access",
@@ -102,7 +106,7 @@ server.errorlog = "/var/log/lighttpd/error.log"
 server.pid-file = "/run/lighttpd.pid"
 server.username = "www-data"
 server.groupname = "www-data"
-server.port = 8888
+server.port = ${port}
 
 index-file.names = ( "index.html" )
 url.access-deny = ( "~", ".inc" )
@@ -138,7 +142,8 @@ gen_strong_password(){
 
 log "安装依赖..."
 apt-get update -y
-apt-get install -y vnstat vnstati lighttpd curl jq
+# python3 用于 PBKDF2 口令散列（单轮 SHA-256 强度不够，不再使用）
+apt-get install -y vnstat vnstati lighttpd curl jq python3
 
 log "创建 Web 目录..."
 mkdir -p /var/www/vnstat-web
@@ -222,7 +227,12 @@ fi
 chmod 600 /etc/vnstat-web.conf
 
 log "安装并启用 lighttpd /vnstat/ alias..."
-repair_lighttpd_main_conf
+# 先备份一份可用的原始主配置，卸载时可还原（只备份能通过语法检查的版本）
+if [[ -f "$LIGHTTPD_CONF" ]] && lighttpd -tt -f "$LIGHTTPD_CONF" >/dev/null 2>&1 && [[ ! -f "$LIGHTTPD_CONF_BACKUP" ]]; then
+  cp -a "$LIGHTTPD_CONF" "$LIGHTTPD_CONF_BACKUP"
+  log "已备份原始 lighttpd 主配置：$LIGHTTPD_CONF_BACKUP"
+fi
+repair_lighttpd_main_conf "$PORT"
 if command -v lighty-enable-mod >/dev/null 2>&1; then
   lighty-enable-mod alias redirect cgi >/dev/null 2>&1 || true
 fi
@@ -289,17 +299,22 @@ chmod 755 /usr/local/lib/vnstat-web-auth-lib.sh
 
 # 创建和修复认证相关目录
 mkdir -p /var/lib/vnstat-web/auth/{sessions,fails}
+mkdir -p /var/lib/vnstat-web/data
 mkdir -p /etc/vnstat-web
 touch /var/log/vnstat-web-auth.log
 chown -R root:"$WEB_GROUP" /var/lib/vnstat-web /etc/vnstat-web /var/log/vnstat-web-auth.log
-chmod 775 /var/lib/vnstat-web
-chmod 2775 /var/lib/vnstat-web/auth
-chmod 2775 /var/lib/vnstat-web/auth/sessions
-chmod 2775 /var/lib/vnstat-web/auth/fails
-chmod 664 /var/log/vnstat-web-auth.log
+# 生成数据目录：只允许 web 组读取，不经 HTTP 直出
+chmod 750 /var/lib/vnstat-web/data
+# 认证目录与数据文件去掉「其他用户可读」，
+# 只保留 web 组可写（CGI 需要写），同机其他账号看不到会话与散列
+chmod 770 /var/lib/vnstat-web
+chmod 2770 /var/lib/vnstat-web/auth
+chmod 2770 /var/lib/vnstat-web/auth/sessions
+chmod 2770 /var/lib/vnstat-web/auth/fails
+chmod 660 /var/log/vnstat-web-auth.log
 
 # 创建和修复认证配置目录
-chmod 2775 /etc/vnstat-web
+chmod 2770 /etc/vnstat-web
 
 log "创建快捷管理命令: vn"
 cat > /usr/local/bin/vn <<'EOS'
@@ -311,19 +326,43 @@ chmod 755 /usr/local/bin/vn
 log "初始化随机 Web 登录账号..."
 AUTH_DIR="/etc/vnstat-web"
 mkdir -p "$AUTH_DIR"
+# 用认证库里的慢 KDF（PBKDF2）生成口令散列，不再用单轮 SHA-256
+# shellcheck disable=SC1090
+. /usr/local/lib/vnstat-web-auth-lib.sh
+KDF_BACKEND="$(kdf_backend)"
+if [[ "$KDF_BACKEND" == "none" ]]; then
+  die "缺少可用的口令散列后端（需要 python3 或 openssl passwd）"
+fi
 LOGIN_USER="vn$(openssl rand -hex 3 2>/dev/null || head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 LOGIN_PASS="$(gen_strong_password)"
 AUTH_NOW="$(date -Is)"
-AUTH_SALT="$(openssl rand -hex 8 2>/dev/null || head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-AUTH_HASH="$(printf '%s%s' "$AUTH_SALT" "$LOGIN_PASS" | sha256sum | awk '{print $1}')"
+AUTH_SALT="$(rand_hex 8)"
+AUTH_HASH="$(kdf_hash "$AUTH_SALT" "$LOGIN_PASS")" || die "口令散列计算失败"
 umask 027
 jq -n --arg now "$AUTH_NOW" --arg user "$LOGIN_USER" --arg salt "$AUTH_SALT" --arg hash "$AUTH_HASH" '{users:[{username:$user,salt:$salt,password_hash:$hash,created_at:$now,updated_at:$now}]}' > "$AUTH_DIR/users.json"
 printf '{"session_ttl_seconds":43200,"max_login_failures":5}
 ' > /etc/vnstat-web/auth.json
+# API Token：脚本化写入阈值的免登录通道（CGI 以 web 组身份读取）
+printf '%s\n' "${QUOTA_TOKEN}" > /etc/vnstat-web/api_token
 write_login_info "$LOGIN_USER" "$LOGIN_PASS" "$AUTH_NOW"
-chown root:"$WEB_GROUP" "$AUTH_DIR/users.json" /etc/vnstat-web/auth.json
-chmod 664 "$AUTH_DIR/users.json" /etc/vnstat-web/auth.json
+chown root:"$WEB_GROUP" "$AUTH_DIR/users.json" /etc/vnstat-web/auth.json /etc/vnstat-web/api_token
+chmod 660 "$AUTH_DIR/users.json" /etc/vnstat-web/auth.json
+chmod 640 /etc/vnstat-web/api_token
+# 重建了账号，旧会话全部作废
+rm -f /var/lib/vnstat-web/auth/sessions/*.json 2>/dev/null || true
 
+log "配置日志轮转..."
+cat > /etc/logrotate.d/vnstat-web <<'EOS_LOGROTATE'
+/var/log/vnstat-web-auth.log /var/log/vnstat-quota.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+EOS_LOGROTATE
 
 log "生成初始数据文件..."
 if /usr/local/bin/vnstat-web-update.sh; then
@@ -337,14 +376,16 @@ if [[ -d "$BASE_DIR/systemd" ]]; then
   cp -a "$BASE_DIR/systemd/"* /etc/systemd/system/ || true
   systemctl daemon-reload
   systemctl enable --now vnstat-web-update.timer >/dev/null 2>&1 || true
+  # 配额检查（告警 / TG 通知 / 自动关机）必须一并启用，否则整套阈值功能不生效
+  systemctl enable --now vnstat-quota-check.timer >/dev/null 2>&1 || true
 fi
 
 ok "安装完成"
 SERVER_IPS="$(hostname -I 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i!~/^127\./) print $i}' | paste -sd \, - || true)"
 SERVER_IPS="${SERVER_IPS:-$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | paste -sd \, -)}"
 echo
-echo "阈值设置 Token（用于保存到服务器）：${QUOTA_TOKEN}"
-echo "Token 已保存：${TOKEN_FILE}"
+echo "阈值设置 Token（脚本化写入阈值用）：${QUOTA_TOKEN}"
+echo "Token 已保存：${TOKEN_FILE} 与 /etc/vnstat-web/api_token"
 echo "Web 登录账号：${LOGIN_USER}"
 echo "Web 登录密码：${LOGIN_PASS}"
 echo "登录信息文件：/root/vnstat-web-login.txt"
@@ -355,10 +396,51 @@ echo "服务器IP：${SERVER_IPS:-请用 ip a 查看}"
 echo "面板端口：${PORT}"
 echo "访问：http://<服务器IP>:${PORT}/ （跳转到 /vnstat/）"
 echo "访问：http://<服务器IP>:${PORT}/vnstat/"
+echo "提示：面板目前是明文 HTTP，口令与会话令牌在链路上可见。对公网暴露请自行加 TLS。"
 echo
 
-echo "---- 安装后自检（HTTP code 应为 200） ----"
-for u in / /vnstat.json /vnstat_5min.json /summary.txt /server_time.json /hourly.png /daily.png /monthly.png; do
-  code="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT}${u}" || true)"
-  echo "${code}  ${u}"
+echo "---- 安装后自检 ----"
+check_200(){
+  local code
+  code="$(curl -s -o /dev/null -w "%{http_code}" "$2" || true)"
+  if [ "$code" = "200" ]; then echo "OK   200  $1"; else echo "WARN $code  $1（期望 200）"; fi
+}
+check_denied(){
+  local code
+  code="$(curl -s -o /dev/null -w "%{http_code}" "$2" || true)"
+  if [ "$code" != "200" ]; then echo "OK   $code  $1（已拒绝）"; else echo "WARN 200  $1（竟然可以直接取到！）"; fi
+}
+
+check_200   "面板页面" "http://127.0.0.1:${PORT}/vnstat/"
+check_denied "数据文件直取" "http://127.0.0.1:${PORT}/vnstat.json"
+check_denied "阈值文件直取" "http://127.0.0.1:${PORT}/quota.json"
+check_denied "数据接口无会话" "http://127.0.0.1:${PORT}/cgi-bin/vnstat-web-data.cgi?name=vnstat.json"
+
+echo "---- 端到端：登录后读取数据 ----"
+LOGIN_RESP="$(curl -s -X POST "http://127.0.0.1:${PORT}/cgi-bin/vnstat-web-auth.cgi" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg u "$LOGIN_USER" --arg p "$LOGIN_PASS" '{action:"login",username:$u,password:$p}')" || true)"
+SELF_TOKEN="$(jq -r '.session_token // empty' <<<"$LOGIN_RESP" 2>/dev/null || true)"
+if [ -n "$SELF_TOKEN" ]; then
+  echo "OK   登录成功"
+  SC_CODE="$(curl -s -o /tmp/vnstat-web-selfcheck.json -w "%{http_code}" \
+    -H "X-Session-Token: $SELF_TOKEN" \
+    "http://127.0.0.1:${PORT}/cgi-bin/vnstat-web-data.cgi?name=vnstat.json" || true)"
+  if [ "$SC_CODE" = "200" ] && [ -s /tmp/vnstat-web-selfcheck.json ]; then
+    echo "OK   200  带会话读取 vnstat.json"
+  else
+    echo "WARN $SC_CODE  带会话读取 vnstat.json"
+  fi
+  rm -f /tmp/vnstat-web-selfcheck.json
+else
+  echo "WARN 登录自检失败：${LOGIN_RESP}"
+fi
+
+echo "---- systemd 定时器 ----"
+for t in vnstat-web-update.timer vnstat-quota-check.timer; do
+  if systemctl is-enabled "$t" >/dev/null 2>&1; then
+    echo "OK   $t 已启用"
+  else
+    echo "WARN $t 未启用（配额告警/TG/自动关机不会自动执行）"
+  fi
 done

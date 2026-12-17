@@ -30,7 +30,9 @@
 const AUTH_API='/cgi-bin/vnstat-web-auth.cgi';
 const SESSION_KEY='vnstat_session_token';
 const params=new URLSearchParams(location.search);
-const next=params.get('next') || '/vnstat/';
+let next=params.get('next') || '/vnstat/';
+// 只允许站内相对路径，避免登录后被当成开放重定向跳到外站
+if(!/^\/(?!\/)/.test(next)) next='/vnstat/';
 
 function getToken(){ return localStorage.getItem(SESSION_KEY)||''; }
 function setToken(t){ if(t) localStorage.setItem(SESSION_KEY,t); else localStorage.removeItem(SESSION_KEY); }

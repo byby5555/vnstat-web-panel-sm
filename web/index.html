@@ -586,18 +586,18 @@
       </div>
 
       <div class="field full">
-        <label>保存到服务器（需要 Token）</label>
+        <label>保存到服务器</label>
         <div class="checkbox-row">
-          <input id="q_save_server" type="checkbox" />
+          <input id="q_save_server" type="checkbox" checked />
           <span>同步保存到 /etc/vnstat-web/quota.json</span>
         </div>
-        <input id="q_token" type="password" placeholder="安装时生成的 Token" />
-        <small>Token 安装时显示并写入 /root/vnstat-web-token.txt。</small>
+        <input id="q_token" type="password" placeholder="可选：脚本调用用的 Token" />
+        <small>已登录即可保存；Token 仅用于脚本化调用（安装时显示并写入 /root/vnstat-web-token.txt）。</small>
       </div>
     </div>
 
     <div class="tiny" id="quotaHint">
-      保存后：<b>黄灯=告警</b>，<b>红灯=危险</b>。必须使用 Token 保存到服务器。
+      保存后：黄灯=告警，红灯=危险。告警与自动关机按服务器上的阈值执行。
     </div>
 
     <div class="actions">
@@ -664,19 +664,55 @@
   }
 
   function dataUrl(name){
-    const sp = new URLSearchParams({name, session_token:getSessionToken(), _: Date.now().toString()});
+    // 会话令牌只放在请求头，不进 URL：避免令牌落进访问日志与浏览器历史
+    const sp = new URLSearchParams({name, _: Date.now().toString()});
     return `${DATA_API}?${sp.toString()}`;
   }
 
+  async function fetchData(name){
+    const r = await fetch(dataUrl(name), {
+      headers: {'X-Session-Token': getSessionToken()},
+      cache: 'no-store'
+    });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r;
+  }
+
+  async function fetchDataText(name){
+    const r = await fetchData(name);
+    return await r.text();
+  }
+
+  async function fetchDataJson(name){
+    const r = await fetchData(name);
+    return await r.json();
+  }
+
+  const imgObjectUrls = {};
+  async function loadImageTo(elId, name){
+    const el = document.getElementById(elId);
+    if(!el) return;
+    try{
+      const r = await fetchData(name);
+      const blob = await r.blob();
+      const old = imgObjectUrls[elId];
+      const url = URL.createObjectURL(blob);
+      imgObjectUrls[elId] = url;
+      el.src = url;
+      if(old) URL.revokeObjectURL(old);
+    }catch(e){
+      el.removeAttribute('src');
+    }
+  }
+
   function refreshImages() {
-    document.getElementById('img_hourly').src  = dataUrl('hourly.png');
-    document.getElementById('img_daily').src   = dataUrl('daily.png');
-    document.getElementById('img_monthly').src = dataUrl('monthly.png');
+    loadImageTo('img_hourly', 'hourly.png');
+    loadImageTo('img_daily', 'daily.png');
+    loadImageTo('img_monthly', 'monthly.png');
   }
 
   function refreshSummary() {
-    fetch(dataUrl('summary.txt'), { headers: {'X-Session-Token': getSessionToken()} })
-      .then(r => r.text())
+    fetchDataText('summary.txt')
       .then(t => {
         document.getElementById('summary').textContent = t;
         document.getElementById('updated').textContent = '最后刷新：' + new Date().toLocaleString();
@@ -903,14 +939,17 @@
   }
 
   function showChartError(msg){
-    document.getElementById('chart').innerHTML =
-      '<div style="padding:12px;color:#ff6b6b;font-size:13px;line-height:1.6">读取失败：' + msg + '</div>';
+    const el = document.getElementById('chart');
+    el.textContent = '读取失败：' + msg;
+    el.style.padding = '12px';
+    el.style.color = '#ff6b6b';
+    el.style.fontSize = '13px';
+    el.style.lineHeight = '1.6';
   }
 
   function refreshChart() {
     if (mode === 'fivemin') {
-      fetch(dataUrl('vnstat_5min.json'), { headers: {'X-Session-Token': getSessionToken()} })
-        .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      fetchDataJson('vnstat_5min.json')
         .then(vn => {
           const series = pickSeriesFrom5MinJson(vn);
           if (!series) throw new Error('vnstat_5min.json 中找不到 5 分钟字段（traffic.fiveminute）');
@@ -920,8 +959,7 @@
       return;
     }
 
-    fetch(dataUrl('vnstat.json'), { headers: {'X-Session-Token': getSessionToken()} })
-      .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    fetchDataJson('vnstat.json')
       .then(vn => {
         const series = pickSeriesFromVnstatJson(vn, mode);
         if (!series) throw new Error('vnstat.json 中找不到字段：traffic.' + mode);
@@ -995,23 +1033,32 @@
     return null;
   }
 
+  function clampDayOfMonth(y, monthIdx, day){
+    const dim = new Date(y, monthIdx + 1, 0).getDate();
+    return Math.min(Math.max(1, day), dim);
+  }
+
   function getPeriodTotalBytes(vn, startDay){
     const iface = pickInterface(vn);
     if(!iface || !iface.traffic) return null;
     updateIfaceLabel(iface);
 
     const dayArr = iface.traffic.day || iface.traffic.days || null;
-    const start = Number(startDay) || 1;
+    const want = Math.max(1, Number(startDay) || 1);
     if(!Array.isArray(dayArr) || !dayArr.length){
       return getMonthTotalBytes(vn);
     }
 
     const now = new Date();
-    const startDate = new Date(now.getFullYear(), now.getMonth(), start);
-    if (now.getDate() < start) {
-      startDate.setMonth(startDate.getMonth() - 1);
+    let y = now.getFullYear();
+    let m = now.getMonth();
+    if (now.getDate() < want) {
+      m = m - 1;
+      if (m < 0) { m = 11; y = y - 1; }
     }
-    const startKey = startDate.getFullYear() * 10000 + (startDate.getMonth() + 1) * 100 + startDate.getDate();
+    // 起算日必须落在起算月的有效日期内（与 quota-check.sh 的钳位一致）
+    const sd = clampDayOfMonth(y, m, want);
+    const startKey = y * 10000 + (m + 1) * 100 + sd;
 
     let total = 0;
     for (const item of dayArr) {
@@ -1062,9 +1109,17 @@
   }
 
   async function loadQuotaSettings(){
-    const local = readQuotaLocal();
-    if (local) return local;
-    return await fetchQuotaFile();
+    // 服务器优先：面板显示的阈值必须与 quota-check.sh 实际执行的阈值一致，
+    // 本地缓存只在读不到服务器时兜底。
+    try{
+      const s = await fetchQuotaFile();
+      try{ saveQuotaLocal(normalizeQuotaSettings(s)); }catch(e){}
+      return s;
+    }catch(e){
+      const local = readQuotaLocal();
+      if (local) return local;
+      throw e;
+    }
   }
 
   function loadQuotaToken(){
@@ -1095,9 +1150,10 @@
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Auth-Token': token
+        'X-Session-Token': getSessionToken(),
+        'X-Auth-Token': token || ''
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({...payload, session_token: getSessionToken()})
     });
     if (!r.ok) throw new Error('保存失败 HTTP ' + r.status);
     const j = await r.json().catch(() => ({}));
@@ -1179,8 +1235,8 @@
       document.getElementById('q_tg_bot_token').value = s.tg_bot_token || '';
       document.getElementById('q_tg_chat_id').value = s.tg_chat_id || '';
       document.getElementById('q_token').value = loadQuotaToken();
-      document.getElementById('quotaHint').innerHTML =
-        '保存后：<b>黄灯=告警</b>，<b>红灯=危险</b>。可选同步到服务器（需 Token）。';
+      document.getElementById('quotaHint').textContent =
+        '保存后：黄灯=告警，红灯=危险。勾选「保存到服务器」后，告警与自动关机按这里的阈值执行。';
     }).catch(()=>{
       hint.textContent =
         '读取失败：未找到 quota.json 或浏览器设置';
@@ -1235,7 +1291,10 @@
         return;
       }
     } else {
-      closeQuotaModal();
+      document.getElementById('quotaHint').textContent =
+        '未同步到服务器：服务器仍按旧阈值执行告警与自动关机。';
+      hint.classList.add('error');
+      return;
     }
     await refreshQuotaAlarm();
   };

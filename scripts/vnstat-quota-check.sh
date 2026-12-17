@@ -50,7 +50,30 @@ else
     start_month="$(printf "%02d" "$((10#$month - 1))")"
   fi
 fi
-start_key="$(printf "%d%02d%02d" "$start_year" "$start_month" "$month_start_day")"
+
+# 起算日必须落在起算月的有效日期内。
+# 例如起算日=31 而起算月是 2 月/4 月，钳到当月最后一天，
+# 否则会拼出 20260231 这种不存在的日期，导致当月用量被整月漏算。
+days_in_month(){
+  local y="$1" m="$2"
+  case "$m" in
+    01|03|05|07|08|10|12) echo 31 ;;
+    04|06|09|11) echo 30 ;;
+    02)
+      if (( y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) )); then echo 29; else echo 28; fi
+      ;;
+    *) echo 30 ;;
+  esac
+}
+
+max_start_day="$(days_in_month "$start_year" "$start_month")"
+if [ "$month_start_day" -gt "$max_start_day" ]; then
+  effective_start_day="$max_start_day"
+else
+  effective_start_day="$month_start_day"
+fi
+
+start_key="$(printf "%d%02d%02d" "$start_year" "$start_month" "$effective_start_day")"
 
 used_bytes="$(vnstat --json -i "$IFACE" | jq -r --argjson start "$start_key" '
   (.interfaces[0].traffic.day // .interfaces[0].traffic.days // []) as $days
@@ -141,13 +164,13 @@ record_state(){
 }
 
 if awk -v p="$pct" -v c="$shutdown_pct" 'BEGIN{exit !(p>=c)}'; then
-  echo "$(date -Is) SHUTDOWN pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$month_start_day" >> "$LOG_FILE" 2>/dev/null || true
+  echo "$(date -Is) SHUTDOWN pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$effective_start_day" >> "$LOG_FILE" 2>/dev/null || true
   if [ "$last_level" != "shutdown" ] || [ "$last_date" != "$today" ]; then
     info="$(vps_info)"
     send_telegram "🚨 *vnStat 流量超限自动关机*
 
 ${info}已用: ${used_gb}GB / ${quota_gb}GB（${pct}%）
-起算日: ${month_start_day} 号
+起算日: ${effective_start_day} 号
 时间: $(date '+%F %T')"
     record_state "shutdown"
   fi
@@ -158,13 +181,13 @@ ${info}已用: ${used_gb}GB / ${quota_gb}GB（${pct}%）
 fi
 
 if awk -v p="$pct" -v d="$danger_pct" 'BEGIN{exit !(p>=d)}'; then
-  echo "$(date -Is) DANGER pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$month_start_day" >> "$LOG_FILE" 2>/dev/null || true
+  echo "$(date -Is) DANGER pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$effective_start_day" >> "$LOG_FILE" 2>/dev/null || true
   if [ "$last_level" != "danger" ] || [ "$last_date" != "$today" ]; then
     info="$(vps_info)"
     send_telegram "⚠️ *vnStat 流量危险*
 
 ${info}已用: ${used_gb}GB / ${quota_gb}GB（${pct}%）
-起算日: ${month_start_day} 号
+起算日: ${effective_start_day} 号
 时间: $(date '+%F %T')"
     record_state "danger"
   fi
@@ -172,13 +195,13 @@ ${info}已用: ${used_gb}GB / ${quota_gb}GB（${pct}%）
 fi
 
 if awk -v p="$pct" -v a="$alert_pct" 'BEGIN{exit !(p>=a)}'; then
-  echo "$(date -Is) ALERT pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$month_start_day" >> "$LOG_FILE" 2>/dev/null || true
+  echo "$(date -Is) ALERT pct=$pct used_gb=$used_gb quota_gb=$quota_gb start_day=$effective_start_day" >> "$LOG_FILE" 2>/dev/null || true
   if [ "$last_level" != "alert" ] || [ "$last_date" != "$today" ]; then
     info="$(vps_info)"
     send_telegram "🔔 *vnStat 流量告警*
 
 ${info}已用: ${used_gb}GB / ${quota_gb}GB（${pct}%）
-起算日: ${month_start_day} 号
+起算日: ${effective_start_day} 号
 时间: $(date '+%F %T')"
     record_state "alert"
   fi

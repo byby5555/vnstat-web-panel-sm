@@ -1,10 +1,7 @@
-
 [Unit]
-Description=Check vnstat quota and shutdown if configured
+Description=vnstat quota check (告警 / TG 通知 / 自动关机)
 After=network-online.target
 Wants=network-online.target
-Description=vnstat quota check (auto shutdown)
-After=network.target
 
 [Service]
 Type=oneshot

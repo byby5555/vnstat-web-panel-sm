@@ -69,7 +69,7 @@ show_blocked(){
 }
 
 unblock_ip(){
-  read -r -p "输入要解封的 IP: " ip
+  read -r -p "输入要解封的 IP: " ip || true
   [[ -n "$ip" ]] || return
   tmpf="$(mktemp)"
   jq --arg ip "$ip" 'del(.[$ip])' "$BLOCK_FILE" > "$tmpf" && mv "$tmpf" "$BLOCK_FILE"
@@ -78,8 +78,8 @@ unblock_ip(){
 }
 
 change_username(){
-  read -r -p "输入当前用户名: " old_u
-  read -r -p "输入新用户名: " new_u
+  read -r -p "输入当前用户名: " old_u || true
+  read -r -p "输入新用户名: " new_u || true
   [[ -n "$old_u" && -n "$new_u" ]] || { echo "用户名不能为空"; return; }
   if ! jq -e --arg u "$old_u" '.users[]?|select(.username==$u)' "$USERS_FILE" >/dev/null; then
     echo "用户不存在: $old_u"; return
@@ -92,12 +92,12 @@ change_username(){
 }
 
 change_password(){
-  read -r -p "输入用户名: " u
+  read -r -p "输入用户名: " u || true
   [[ -n "$u" ]] || { echo "用户名不能为空"; return; }
   if ! jq -e --arg u "$u" '.users[]?|select(.username==$u)' "$USERS_FILE" >/dev/null; then
     echo "用户不存在: $u"; return
   fi
-  read -r -s -p "输入新密码(留空自动生成强密码): " p; echo
+  read -r -s -p "输入新密码(留空自动生成强密码): " p || true; echo
   [[ -n "$p" ]] || p="$(gen_strong_password)"
   set_user_password "$u" "$p"
   persist_login_file "$u" "$p"
@@ -106,7 +106,7 @@ change_password(){
 }
 
 reset_user_password(){
-  read -r -p "输入用户名: " u
+  read -r -p "输入用户名: " u || true
   [[ -n "$u" ]] || { echo "用户名不能为空"; return; }
   if ! jq -e --arg u "$u" '.users[]?|select(.username==$u)' "$USERS_FILE" >/dev/null; then
     echo "用户不存在: $u"; return
@@ -125,9 +125,11 @@ reset_login_account(){
   new_u="$(gen_username)"
   p="$(gen_strong_password)"
   salt="$(rand_hex 8)"
-  hash="$(password_hash_from_salt "$salt" "$p")"
+  hash="$(password_hash_from_salt "$salt" "$p")" || { echo "口令散列计算失败（需要 python3 或 openssl）"; return 1; }
   now="$(date -Is)"
   jq -n --arg now "$now" --arg u "$new_u" --arg s "$salt" --arg h "$hash" '{users:[{username:$u,salt:$s,password_hash:$h,created_at:$now,updated_at:$now}]}' > "$USERS_FILE"
+  # 账号重建后，所有旧会话立即失效
+  destroy_all_sessions
   persist_login_file "$new_u" "$p"
   echo "已重置默认登录账号"
   echo "旧账号: ${old_u:-N/A}"
@@ -159,7 +161,8 @@ find_downloaded_repo_dir(){
 }
 
 repair_lighttpd_main_conf(){
-  local conf="/etc/lighttpd/lighttpd.conf" backup
+  # $1 = 面板端口；重建配置时必须用真实端口，不能写死 8888
+  local port="${1:-8888}" conf="/etc/lighttpd/lighttpd.conf" backup
   install -d -m 755 /etc/lighttpd/conf-enabled /etc/lighttpd/conf-available
   if [[ -f "$conf" ]] && lighttpd -tt -f "$conf" >/dev/null 2>&1; then
     return 0
@@ -173,7 +176,7 @@ repair_lighttpd_main_conf(){
     echo "未找到 lighttpd 主配置，正在创建最小配置"
   fi
 
-  cat > "$conf" <<'EOF_LIGHTTPD'
+  cat > "$conf" <<EOF_LIGHTTPD
 server.modules = (
   "mod_indexfile",
   "mod_access",
@@ -188,7 +191,7 @@ server.errorlog = "/var/log/lighttpd/error.log"
 server.pid-file = "/run/lighttpd.pid"
 server.username = "www-data"
 server.groupname = "www-data"
-server.port = 8888
+server.port = ${port}
 
 index-file.names = ( "index.html" )
 url.access-deny = ( "~", ".inc" )
@@ -209,7 +212,7 @@ run_update_installation(){
 
   echo "将从 GitHub main 更新 vnstat-web 已安装文件。"
   echo "不会重置登录账号、密码、/etc/vnstat-web.conf 或 vnStat 历史数据库。"
-  read -r -p "确认更新? [y/N]: " ans
+  read -r -p "确认更新? [y/N]: " ans || true
   case "$ans" in
     y|Y|yes|YES) ;;
     *) echo "已取消"; return 0 ;;
@@ -272,7 +275,7 @@ EOS
   chmod 755 /usr/local/bin/vn
 
   echo "更新 lighttpd 配置..."
-  repair_lighttpd_main_conf
+  repair_lighttpd_main_conf "$port"
   if command -v lighty-enable-mod >/dev/null 2>&1; then
     lighty-enable-mod alias redirect cgi >/dev/null 2>&1 || true
   fi
@@ -286,12 +289,43 @@ EOS
     install -m 644 "$repo_dir/lighttpd/98-vnstat-web-nocache.conf" /etc/lighttpd/conf-available/98-vnstat-web-nocache.conf
     ln -sf /etc/lighttpd/conf-available/98-vnstat-web-nocache.conf /etc/lighttpd/conf-enabled/98-vnstat-web-nocache.conf
   fi
+  # 主配置若被重建过，端口要按实际端口回填一次，避免静默回到 8888
+  if grep -qE '^\s*server\.port\s*=' /etc/lighttpd/lighttpd.conf; then
+    sed -i "s/^\s*server\.port\s*=.*/server.port = ${port}/" /etc/lighttpd/lighttpd.conf
+  else
+    echo "server.port = ${port}" >> /etc/lighttpd/lighttpd.conf
+  fi
   lighttpd -tt -f /etc/lighttpd/lighttpd.conf || return 1
+
+  echo "修复权限..."
+  WEB_GROUP=""
+  for g in www-data lighttpd http apache nginx; do
+    if getent group "$g" >/dev/null 2>&1; then WEB_GROUP="$g"; break; fi
+  done
+  if [[ -n "$WEB_GROUP" ]]; then
+    mkdir -p /var/lib/vnstat-web/auth/{sessions,fails} /var/lib/vnstat-web/data /etc/vnstat-web
+    chown -R root:"$WEB_GROUP" /var/lib/vnstat-web /etc/vnstat-web 2>/dev/null || true
+    chmod 770 /var/lib/vnstat-web
+    chmod 2770 /var/lib/vnstat-web/auth /var/lib/vnstat-web/auth/sessions /var/lib/vnstat-web/auth/fails
+    chmod 750 /var/lib/vnstat-web/data
+    chmod 2770 /etc/vnstat-web
+    chmod 660 /etc/vnstat-web/users.json /etc/vnstat-web/auth.json 2>/dev/null || true
+    chmod 640 /etc/vnstat-web/api_token 2>/dev/null || true
+  fi
+
+  # 老版本没有 api_token 文件：从 /root/vnstat-web-token.txt 补一个，脚本化调用才有通道
+  if [ ! -f /etc/vnstat-web/api_token ] && [ -f /root/vnstat-web-token.txt ]; then
+    tr -d ' \n' < /root/vnstat-web-token.txt | head -n1 > /etc/vnstat-web/api_token
+    [ -n "$WEB_GROUP" ] && chown root:"$WEB_GROUP" /etc/vnstat-web/api_token 2>/dev/null || true
+    chmod 640 /etc/vnstat-web/api_token 2>/dev/null || true
+    echo "已生成 /etc/vnstat-web/api_token"
+  fi
 
   if [[ -d "$repo_dir/systemd" ]]; then
     cp -a "$repo_dir/systemd/"* /etc/systemd/system/ || true
     systemctl daemon-reload
     systemctl enable --now vnstat-web-update.timer >/dev/null 2>&1 || true
+    systemctl enable --now vnstat-quota-check.timer >/dev/null 2>&1 || true
   fi
 
   echo "生成最新数据..."
@@ -302,45 +336,55 @@ EOS
 
   echo "验证 HTTP 与认证接口..."
   home_code="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${port}/" || true)"
+  panel_code="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${port}/vnstat/" || true)"
   auth_code="$(curl -s -o /tmp/vnstat-web-auth-check.json -w "%{http_code}" -X POST "http://127.0.0.1:${port}/cgi-bin/vnstat-web-auth.cgi" -H 'Content-Type: application/json' --data '{"action":"status"}' || true)"
-  echo "首页 HTTP: $home_code"
+  deny_code="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${port}/cgi-bin/vnstat-web-data.cgi?name=vnstat.json" || true)"
+  echo "首页 HTTP: $home_code（302 = 跳转到 /vnstat/）"
+  echo "面板 HTTP: $panel_code"
   echo "认证接口 HTTP: $auth_code"
+  echo "数据接口(无会话) HTTP: $deny_code（应为 401）"
   if [[ "$auth_code" != "200" ]] || ! jq -e '.ok == true' /tmp/vnstat-web-auth-check.json >/dev/null 2>&1; then
     echo "认证接口验证失败："
     cat /tmp/vnstat-web-auth-check.json 2>/dev/null || true
     return 1
   fi
+  if [[ "$panel_code" != "200" ]]; then
+    echo "面板页面不可访问，请检查 lighttpd 配置与端口 ${port}"
+    return 1
+  fi
+  rm -f /tmp/vnstat-web-auth-check.json
 
-  echo "更新完成并验证通过"
+  echo "更新完成，各项 HTTP 状态如上"
 }
 
 clean_generated_files(){
-  local conf="/etc/vnstat-web.conf" web_root="/var/www/vnstat-web" size_before size_after
+  # 生成数据现在在 DATA_DIR（不在 Web 目录里），清理目标也要跟着改
+  local conf="/etc/vnstat-web.conf" data_dir="/var/lib/vnstat-web/data" size_before size_after
   if [[ -f "$conf" ]]; then
     # shellcheck disable=SC1090
     . "$conf"
-    web_root="${WEB_ROOT:-${WEB_PATH:-$web_root}}"
+    data_dir="${DATA_DIR:-$data_dir}"
   fi
 
   echo "将清理网页生成文件，不会删除 vnStat 原始历史数据库。"
-  echo "网页目录: $web_root"
-  if [[ ! -d "$web_root" ]]; then
-    echo "网页目录不存在，跳过。"
+  echo "数据目录: $data_dir"
+  if [[ ! -d "$data_dir" ]]; then
+    echo "数据目录不存在，跳过。"
     return
   fi
 
-  size_before="$(du -sh "$web_root" 2>/dev/null | awk '{print $1}')"
+  size_before="$(du -sh "$data_dir" 2>/dev/null | awk '{print $1}')"
   echo "当前大小: ${size_before:-未知}"
-  read -r -p "确认清理网页生成文件? [y/N]: " ans
+  read -r -p "确认清理网页生成文件? [y/N]: " ans || true
   case "$ans" in
     y|Y|yes|YES)
-      find "$web_root" -maxdepth 1 -type f \( \
+      find "$data_dir" -maxdepth 1 -type f \( \
         -name '*.json' -o -name '*.txt' -o -name '*.png' -o -name '*.tmp' \
       \) -delete
       if [[ -x /usr/local/bin/vnstat-web-update.sh ]]; then
         /usr/local/bin/vnstat-web-update.sh || true
       fi
-      size_after="$(du -sh "$web_root" 2>/dev/null | awk '{print $1}')"
+      size_after="$(du -sh "$data_dir" 2>/dev/null | awk '{print $1}')"
       echo "清理完成，当前大小: ${size_after:-未知}"
       ;;
     *) echo "已取消" ;;
@@ -349,11 +393,12 @@ clean_generated_files(){
 
 clean_auth_runtime(){
   echo "将清理登录会话、失败计数和封锁记录，不会修改用户名/密码。"
-  read -r -p "确认清理认证运行状态? [y/N]: " ans
+  read -r -p "确认清理认证运行状态? [y/N]: " ans || true
   case "$ans" in
     y|Y|yes|YES)
-      rm -rf /var/lib/vnstat-web/auth/sessions/* /var/lib/vnstat-web/auth/fails/* 2>/dev/null || true
-      printf '{}\n' > /var/lib/vnstat-web/auth/blocked.json
+      rm -f /var/lib/vnstat-web/auth/sessions/*.json /var/lib/vnstat-web/auth/fails/*.count 2>/dev/null || true
+      # 文件名必须是 blocked_ips.json（认证库里的真实名字），写错等于没清
+      printf '{}\n' > /var/lib/vnstat-web/auth/blocked_ips.json
       echo "认证运行状态已清理"
       ;;
     *) echo "已取消" ;;
@@ -363,7 +408,7 @@ clean_auth_runtime(){
 reset_vnstat_database(){
   echo "危险操作：这会删除 /var/lib/vnstat 下的 vnStat 原始历史数据库。"
   echo "删除后流量统计会重新开始，历史数据不可恢复。"
-  read -r -p "如确认重置，请输入 DELETE: " ans
+  read -r -p "如确认重置，请输入 DELETE: " ans || true
   [[ "$ans" == "DELETE" ]] || { echo "已取消"; return; }
   systemctl stop vnstat 2>/dev/null || true
   rm -rf /var/lib/vnstat/*
@@ -382,7 +427,7 @@ run_clean_menu(){
     echo "2) 清理登录会话/封锁记录"
     echo "3) 重置 vnStat 原始历史数据库(危险)"
     echo "0) 返回"
-    read -r -p "请选择: " c
+    read -r -p "请选择: " c || true
     case "$c" in
       1) clean_generated_files ;;
       2) clean_auth_runtime ;;
@@ -394,7 +439,7 @@ run_clean_menu(){
 }
 
 run_uninstall(){
-  read -r -p "确认卸载 vnstat-web? [y/N]: " ans
+  read -r -p "确认卸载 vnstat-web? [y/N]: " ans || true
   case "$ans" in
     y|Y|yes|YES)
       if [[ -x /usr/local/bin/vnstat-web-uninstall.sh ]]; then
@@ -435,7 +480,7 @@ while true; do
   echo "11) 清理数据/缓存"
   echo "12) 卸载 vnstat-web"
   echo "0) 退出"
-  read -r -p "请选择: " c
+  read -r -p "请选择: " c || true
   case "$c" in
     1) show_users ;;
     2) show_blocked ;;
