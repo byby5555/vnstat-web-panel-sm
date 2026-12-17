@@ -52,6 +52,7 @@ sudo /usr/local/bin/vnstat-quota-check.sh --test-tg
 - 安装时自动生成随机强用户名与强密码，并显示在安装输出里。
 - 密码散列使用 **PBKDF2-HMAC-SHA256（20 万轮）**；没有 python3 时退化为 `openssl` 的 sha512-crypt。
   早期版本用的单轮 SHA-256 会在下次登录时自动升级。
+- 安装与更新流程都会安装 python3；更新结束时还会自检当前散列后端，退化到 sha512-crypt 时会告警。
 - 口令哈希保存在 `/etc/vnstat-web/users.json`（`0660 root:www-data`），会话在
   `/var/lib/vnstat-web/auth/sessions/`。
 - 同一 IP 连续 5 次登录失败会被封锁，记录在 `/var/log/vnstat-web-auth.log`（已配 logrotate）。

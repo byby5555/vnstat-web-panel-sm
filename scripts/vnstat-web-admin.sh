@@ -223,7 +223,8 @@ run_update_installation(){
 
   echo "下载最新版本..."
   apt-get update -y >/dev/null 2>&1 || true
-  apt-get install -y curl ca-certificates tar jq >/dev/null 2>&1 || true
+  # python3 也要装：口令散列用 PBKDF2-HMAC-SHA256（20 万轮），缺了会退化到 openssl sha512-crypt
+  apt-get install -y curl ca-certificates tar jq python3 >/dev/null 2>&1 || true
   curl -fsSL "https://codeload.github.com/${repo_owner}/${repo_name}/tar.gz/refs/heads/${repo_branch}" -o "$tmp/repo.tgz" || { echo "下载失败"; return 1; }
   tar -xzf "$tmp/repo.tgz" -C "$tmp" || { echo "解压失败"; return 1; }
   repo_dir="$(find_downloaded_repo_dir "$tmp" || true)"
@@ -267,6 +268,29 @@ run_update_installation(){
   install -m 755 "$repo_dir/cgi-bin/vnstat-web-auth.cgi" /usr/lib/cgi-bin/vnstat-web-auth.cgi
   install -m 755 "$repo_dir/cgi-bin/vnstat-web-admin.cgi" /usr/lib/cgi-bin/vnstat-web-admin.cgi
   install -m 755 "$repo_dir/cgi-bin/vnstat-web-data.cgi" /usr/lib/cgi-bin/vnstat-web-data.cgi
+
+  echo "检查口令散列后端..."
+  # 重新加载刚装好的认证库：本次更新后续的操作也走新逻辑
+  kdf_now="none"
+  # shellcheck disable=SC1090
+  if . /usr/local/lib/vnstat-web-auth-lib.sh 2>/dev/null; then
+    # 用新逻辑补齐认证目录（幂等；刻意不会创建 users.json，凭据丢失时必须 fail-closed）
+    ensure_auth_files 2>/dev/null || true
+    kdf_now="$(kdf_backend 2>/dev/null || echo none)"
+  fi
+  case "$kdf_now" in
+    pbkdf2)
+      echo "  口令散列后端：PBKDF2-HMAC-SHA256（20 万轮）"
+      ;;
+    sha512crypt)
+      echo "  警告：未找到 python3，口令散列将退化为 openssl sha512-crypt（弱于 PBKDF2）。"
+      echo "        建议执行 apt-get install -y python3；下次登录时旧散列会自动升级。"
+      ;;
+    *)
+      echo "  警告：python3 与 openssl 都不可用，新的口令散列无法计算，登录可能失败。"
+      echo "        请执行 apt-get install -y python3 openssl 后重试。"
+      ;;
+  esac
 
   cat > /usr/local/bin/vn <<'EOS'
 #!/usr/bin/env bash
