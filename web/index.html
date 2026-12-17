@@ -35,15 +35,19 @@
       --tooltipBg: rgba(15,23,42,.92);
       --tooltipBorder: rgba(255,255,255,.14);
 
-      /* 热力图色阶：两套主题用同一组透明度，叠在各自卡片底色上。
+      /* 热力图色阶：紫色系 6 级梯度。两套主题用同一组透明度、叠在各自卡片底色上，
          规则完全一致（数值越大颜色越实），浅色/夜间只是底色不同，观感统一。 */
       --hm0: rgba(148,163,184,.10);
-      --hm1: rgba(96,165,250,.16);
-      --hm2: rgba(96,165,250,.34);
-      --hm3: rgba(96,165,250,.58);
-      --hm4: rgba(96,165,250,.86);
+      --hm1: rgba(139,92,246,.20);
+      --hm2: rgba(139,92,246,.34);
+      --hm3: rgba(139,92,246,.48);
+      --hm4: rgba(139,92,246,.62);
+      --hm5: rgba(139,92,246,.78);
+      --hm6: rgba(139,92,246,.94);
       /* 格内日号的字色：跟着色阶走，保证对比度 */
-      --hm-fg0:#94a3b8; --hm-fg1:#e2e8f0; --hm-fg2:#e2e8f0; --hm-fg3:#e2e8f0; --hm-fg4:#0b1220;
+      --hm-fg0:#94a3b8;
+      --hm-fg1:#e9e6f8; --hm-fg2:#e9e6f8; --hm-fg3:#e9e6f8; --hm-fg4:#ffffff;
+      --hm-fg5:#ffffff; --hm-fg6:#140f24;
     }
 
     [data-theme="light"]{
@@ -74,8 +78,10 @@
       --tooltipBg: rgba(255,255,255,.96);
       --tooltipBorder: rgba(15,23,42,.12);
 
-      /* 浅色主题沿用同一组透明度（--hm0..--hm4 不覆盖），只有字色反过来：浅底用深字 */
-      --hm-fg0:#64748b; --hm-fg1:#0f172a; --hm-fg2:#0f172a; --hm-fg3:#0f172a; --hm-fg4:#0f172a;
+      /* 浅色主题沿用同一组透明度（--hm0..--hm6 不覆盖），只有字色反过来：浅底用深字 */
+      --hm-fg0:#64748b;
+      --hm-fg1:#1a1330; --hm-fg2:#1a1330; --hm-fg3:#1a1330;
+      --hm-fg4:#1a1330; --hm-fg5:#1a1330; --hm-fg6:#ffffff;
     }
 
     *{box-sizing:border-box}
@@ -291,6 +297,8 @@
     .hm-cell.l2{background:var(--hm2);color:var(--hm-fg2)}
     .hm-cell.l3{background:var(--hm3);color:var(--hm-fg3)}
     .hm-cell.l4{background:var(--hm4);color:var(--hm-fg4)}
+    .hm-cell.l5{background:var(--hm5);color:var(--hm-fg5)}
+    .hm-cell.l6{background:var(--hm6);color:var(--hm-fg6)}
     /* 今天：只加粗数字，不加边框（浅色主题下描边会变成一圈黑框） */
     .hm-cell.today{font-weight:700}
     .hm-legend{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
@@ -299,6 +307,8 @@
     .hm-legend i.l2{background:var(--hm2)}
     .hm-legend i.l3{background:var(--hm3)}
     .hm-legend i.l4{background:var(--hm4)}
+    .hm-legend i.l5{background:var(--hm5)}
+    .hm-legend i.l6{background:var(--hm6)}
     .hm-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px}
     .hm-stats div{font-size:11px;color:var(--muted)}
     .hm-stats b{display:block;color:var(--text);font-size:14px;margin-top:2px}
@@ -324,6 +334,8 @@
     .mo-mini i.l2{background:var(--hm2)}
     .mo-mini i.l3{background:var(--hm3)}
     .mo-mini i.l4{background:var(--hm4)}
+    .mo-mini i.l5{background:var(--hm5)}
+    .mo-mini i.l6{background:var(--hm6)}
     .mo-mini i.void{background:rgba(255,255,255,.04);height:14%}
     [data-theme="light"] .mo-mini i.void{background:rgba(15,23,42,.05)}
     .mo-foot{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
@@ -1171,14 +1183,16 @@
     return e;
   }
 
-  // 色阶：按窗口内最大值分 5 档
+  // 色阶：按窗口内最大值分 6 档（0 = 无数据），层次比 4 档更细
   function heatLevel(v, max){
     if (!max || v <= 0) return 0;
     const r = v / max;
-    if (r > 0.75) return 4;
-    if (r > 0.50) return 3;
-    if (r > 0.25) return 2;
-    if (r > 0.05) return 1;
+    if (r > 0.80) return 6;
+    if (r > 0.62) return 5;
+    if (r > 0.45) return 4;
+    if (r > 0.30) return 3;
+    if (r > 0.15) return 2;
+    if (r > 0.04) return 1;
     return 0;
   }
 
@@ -1219,7 +1233,7 @@
   function heatLegend(note){
     const legend = hEl('div','hm-legend');
     legend.appendChild(hEl('span', null, '少'));
-    ['', 'l1', 'l2', 'l3', 'l4'].forEach(cls => {
+    ['', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6'].forEach(cls => {
       const i = hEl('i', cls || null);
       if (!cls) i.style.background = cssVar('--hm0');
       legend.appendChild(i);
