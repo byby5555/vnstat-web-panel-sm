@@ -35,20 +35,19 @@
       --tooltipBg: rgba(15,23,42,.92);
       --tooltipBorder: rgba(255,255,255,.14);
 
-      /* 热力图色阶：沿用方案 A 原稿的蓝色系，扩到 6 档（值越大越亮，与原稿一致）。
-         l1/l3/l4/l6 是原稿原色，l2/l5 是插在中间的过渡档。
+      /* 热力图色阶：固定值 5 档，值越大越深（浅→深），灰 = 无数据 / 零流量。
+         档位边界固定在「每日平均量」M 的倍数上：0.25 / 0.5 / 1.0 / 1.5。
          两套主题共用同一组色值，只有空格子与字色按底色微调。 */
-      --hm0: rgba(255,255,255,.06);
-      --hm1:#1e3a5f;
-      --hm2:#1e40af;
-      --hm3:#1d4ed8;
+      --hm0: rgba(148,163,184,.30);
+      --hm1:#dbeafe;
+      --hm2:#93c5fd;
+      --hm3:#60a5fa;
       --hm4:#3b82f6;
-      --hm5:#60a5fa;
-      --hm6:#93c5fd;
-      /* 格内日号的字色：深底三档用白字，亮底三档用深字，两套主题通用 */
+      --hm5:#1d4ed8;
+      /* 格内日号的字色：浅底四档用深字，最深一档用白字 */
       --hm-fg0:#94a3b8;
-      --hm-fg1:#ffffff; --hm-fg2:#ffffff; --hm-fg3:#ffffff;
-      --hm-fg4:#0b1220; --hm-fg5:#0b1220; --hm-fg6:#0b1220;
+      --hm-fg1:#0b1220; --hm-fg2:#0b1220; --hm-fg3:#0b1220; --hm-fg4:#0b1220;
+      --hm-fg5:#ffffff;
     }
 
     [data-theme="light"]{
@@ -79,8 +78,8 @@
       --tooltipBg: rgba(255,255,255,.96);
       --tooltipBorder: rgba(15,23,42,.12);
 
-      /* 浅色主题沿用同一组色值（--hm1..--hm6 与字色都不覆盖），只把空格子换成深色半透明 */
-      --hm0: rgba(15,23,42,.06);
+      /* 浅色主题沿用同一组色值，只把「无数据」的灰换成浅灰 */
+      --hm0: rgba(100,116,139,.16);
       --hm-fg0:#64748b;
     }
 
@@ -298,7 +297,6 @@
     .hm-cell.l3{background:var(--hm3);color:var(--hm-fg3)}
     .hm-cell.l4{background:var(--hm4);color:var(--hm-fg4)}
     .hm-cell.l5{background:var(--hm5);color:var(--hm-fg5)}
-    .hm-cell.l6{background:var(--hm6);color:var(--hm-fg6)}
     /* 今天：只加粗数字，不加边框（浅色主题下描边会变成一圈黑框） */
     .hm-cell.today{font-weight:700}
     .hm-legend{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
@@ -308,7 +306,7 @@
     .hm-legend i.l3{background:var(--hm3)}
     .hm-legend i.l4{background:var(--hm4)}
     .hm-legend i.l5{background:var(--hm5)}
-    .hm-legend i.l6{background:var(--hm6)}
+    .hm-cap{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.8}
     .hm-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px}
     .hm-stats div{font-size:11px;color:var(--muted)}
     .hm-stats b{display:block;color:var(--text);font-size:14px;margin-top:2px}
@@ -335,7 +333,6 @@
     .mo-mini i.l3{background:var(--hm3)}
     .mo-mini i.l4{background:var(--hm4)}
     .mo-mini i.l5{background:var(--hm5)}
-    .mo-mini i.l6{background:var(--hm6)}
     .mo-mini i.void{background:rgba(255,255,255,.04);height:14%}
     [data-theme="light"] .mo-mini i.void{background:rgba(15,23,42,.05)}
     .mo-foot{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
@@ -1183,17 +1180,67 @@
     return e;
   }
 
-  // 色阶：按窗口内最大值分 6 档（0 = 无数据），颜色沿用方案 A 原稿的蓝色系
-  function heatLevel(v, max){
-    if (!max || v <= 0) return 0;
+  // ===== 热力图色阶：固定值分档 =====
+  // 基准 M = 每日平均量 = 额度 ÷ 配额周期天数（周期口径与 quota-check.sh 的起算日一致）。
+  // 5 档由浅到深，边界固定为 M 的倍数：
+  //   L1 0~0.25M ｜ L2 0.25~0.5M ｜ L3 0.5~1M ｜ L4 1~1.5M（超过每日平均量）｜ L5 >1.5M
+  // 灰（返回 0）= 无数据 / 零流量，不混进色阶。
+  const HEAT_EDGES = [0.25, 0.5, 1.0, 1.5];
+
+  function heatLevel(v, m){
+    if (!m || !(v > 0)) return 0;
+    if (v <= m * HEAT_EDGES[0]) return 1;
+    if (v <= m * HEAT_EDGES[1]) return 2;
+    if (v <= m * HEAT_EDGES[2]) return 3;
+    if (v <= m * HEAT_EDGES[3]) return 4;
+    return 5;
+  }
+
+  // 读不到额度时的退路：按窗口内峰值分档（相对口径）
+  function heatLevelRel(v, max){
+    if (!max || !(v > 0)) return 0;
     const r = v / max;
-    if (r > 0.78) return 6;
-    if (r > 0.62) return 5;
-    if (r > 0.48) return 4;
-    if (r > 0.33) return 3;
-    if (r > 0.18) return 2;
-    if (r > 0.04) return 1;
-    return 0;
+    if (r > 0.80) return 5;
+    if (r > 0.60) return 4;
+    if (r > 0.40) return 3;
+    if (r > 0.20) return 2;
+    return 1;
+  }
+
+  function daysInMonth(y, m){ return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+
+  // 配额周期天数：起算日（钳到起算月最后一天）到下一个起算日前一天。
+  // 与 quota-check.sh 的口径保持一致，避免面板显示的天数跟告警脚本对不上。
+  function quotaCycleDays(startDay, ref){
+    const y0 = ref.getFullYear(), m0 = ref.getMonth() + 1, d0 = ref.getDate();
+    let sy = y0, sm = m0;
+    if (d0 < startDay){ sm = m0 - 1; if (sm < 1){ sm = 12; sy = y0 - 1; } }
+    let ny = sy, nm = sm + 1;
+    if (nm > 12){ nm = 1; ny = sy + 1; }
+    const start = Date.UTC(sy, sm - 1, Math.min(startDay, daysInMonth(sy, sm)));
+    const next  = Date.UTC(ny, nm - 1, Math.min(startDay, daysInMonth(ny, nm)));
+    return Math.max(1, Math.round((next - start) / 86400000));
+  }
+
+  // 色阶基准；读不到额度返回 null（退回相对口径）
+  async function loadHeatBasis(){
+    try{
+      const s = normalizeQuotaSettings(await loadQuotaSettings());
+      const quotaGb = Number(s.quota_gb) || 0;
+      if (quotaGb <= 0) return null;
+      const days = quotaCycleDays(Number(s.month_start_day) || 1, new Date());
+      return { quotaGb, days, dailyBytes: quotaGb * 1024 * 1024 * 1024 / days };
+    }catch(e){ return null; }
+  }
+
+  // 图例下方的口径说明
+  function heatScaleNote(basis){
+    if (!basis) return '色阶口径：未读到额度，按窗口内峰值分档（20% / 40% / 60% / 80%）';
+    const m = basis.dailyBytes;
+    const e = HEAT_EDGES.map(x => fmtGBText1(m * x));
+    return '色阶口径（固定值，GB/天）：' + e.join(' · ') + ' · >' + e[3]
+      + '　基准：额度 ' + basis.quotaGb + 'GB ÷ ' + basis.days + '天 = ' + fmtGB(m).toFixed(1)
+      + 'GB/天　最深两档 = 超过每日平均量';
   }
 
   function pickDayList(vn){
@@ -1233,12 +1280,12 @@
   function heatLegend(note){
     const legend = hEl('div','hm-legend');
     legend.appendChild(hEl('span', null, '少'));
-    ['', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6'].forEach(cls => {
-      const i = hEl('i', cls || null);
-      if (!cls) i.style.background = cssVar('--hm0');
-      legend.appendChild(i);
-    });
+    ['l1', 'l2', 'l3', 'l4', 'l5'].forEach(cls => legend.appendChild(hEl('i', cls)));
     legend.appendChild(hEl('span', null, '多'));
+    const gray = hEl('i');
+    gray.style.background = cssVar('--hm0');
+    legend.appendChild(gray);
+    legend.appendChild(hEl('span', null, '无数据'));
     if (note) legend.appendChild(hEl('span', null, note));
     return legend;
   }
@@ -1254,7 +1301,7 @@
     return stats;
   }
 
-  function drawHeatDay(days){
+  function drawHeatDay(days, basis){
     const wrap = document.getElementById('heatmapWrap');
     wrap.textContent = '';
     if (!days.length){
@@ -1262,6 +1309,8 @@
       return;
     }
 
+    const fixed = !!(basis && basis.dailyBytes > 0);
+    const dailyM = fixed ? basis.dailyBytes : 0;
     const maxDay = days.reduce((m,x)=> x.total > m ? x.total : m, 0);
     const first = days[0];
     // 周一为一周起点
@@ -1288,7 +1337,7 @@
         const i = c * 7 + r - offset;
         const cell = hEl('div','hm-cell');
         if (i >= 0 && i < days.length){
-          const lvl = heatLevel(days[i].total, maxDay);
+          const lvl = fixed ? heatLevel(days[i].total, dailyM) : heatLevelRel(days[i].total, maxDay);
           if (lvl) cell.classList.add('l' + lvl);
           cell.textContent = String(days[i].d);
           const isToday = (days[i].key === todayKey());
@@ -1304,6 +1353,7 @@
     wrap.appendChild(monthsRow);
     wrap.appendChild(hmBody);
     wrap.appendChild(heatLegend('（每格 = 一天）'));
+    wrap.appendChild(hEl('div','hm-cap', heatScaleNote(basis)));
 
     const sum = days.reduce((s,x)=> s + x.total, 0);
     const peak = days.reduce((b,x)=> x.total > b.total ? x : b, days[0]);
@@ -1315,7 +1365,7 @@
     ]));
   }
 
-  function drawHeatMonth(months, days){
+  function drawHeatMonth(months, days, basis){
     const wrap = document.getElementById('heatmapWrap');
     wrap.textContent = '';
     if (!months.length){
@@ -1323,13 +1373,17 @@
       return;
     }
 
+    const fixed = !!(basis && basis.dailyBytes > 0);
+    const dailyM = fixed ? basis.dailyBytes : 0;
     const maxMonth = months.reduce((m,x)=> x.total > m ? x.total : m, 0);
     const maxDay = days.reduce((m,x)=> x.total > m ? x.total : m, 0);
     const grid = hEl('div','mo-grid');
 
     for (const mo of months){
       const card = hEl('div','mo-card');
-      const lvl = heatLevel(mo.total, maxMonth);
+      const dim = new Date(Date.UTC(mo.y, mo.m, 0)).getUTCDate();
+      // 月格按「该月额度的占比」分档：该月额度 = 每日平均量 × 该月天数
+      const lvl = fixed ? heatLevel(mo.total, dailyM * dim) : heatLevelRel(mo.total, maxMonth);
       if (lvl) card.classList.add('l' + lvl);
 
       const head = hEl('div','mo-head');
@@ -1343,7 +1397,6 @@
       // 格内保留该月每天一格的迷你热力条：月一层可以直接下钻到日一层
       const byDay = {};
       for (const d of days) if (d.y === mo.y && d.m === mo.m) byDay[d.d] = d;
-      const dim = new Date(Date.UTC(mo.y, mo.m, 0)).getUTCDate();
       const keys = Object.keys(byDay).map(Number).sort((a,b)=>a-b);
       const covered = keys.length;
       const range = covered
@@ -1355,7 +1408,7 @@
       for (let d = 1; d <= dim; d++){
         const i = hEl('i');
         if (byDay[d]){
-          const l2 = heatLevel(byDay[d].total, maxDay);
+          const l2 = fixed ? heatLevel(byDay[d].total, dailyM) : heatLevelRel(byDay[d].total, maxDay);
           if (l2) i.classList.add('l' + l2);
           if (!peakDay || byDay[d].total > peakDay.total) peakDay = byDay[d];
           i.title = d + '日 ' + fmtGBText(byDay[d].total);
@@ -1385,7 +1438,8 @@
       grid.appendChild(card);
     }
     wrap.appendChild(grid);
-    wrap.appendChild(heatLegend('（每格 = 一天；边框颜色 = 整月量级）'));
+    wrap.appendChild(heatLegend('（每格 = 一天；边框颜色 = 整月占当月额度比例）'));
+    wrap.appendChild(hEl('div','hm-cap', heatScaleNote(basis)));
 
     const sumM = months.reduce((s,x)=> s + x.total, 0);
     const peakM = months.reduce((b,x)=> x.total > b.total ? x : b, months[0]);
@@ -1397,11 +1451,11 @@
     ]));
   }
 
-  function drawHeatmap(vn){
+  function drawHeatmap(vn, basis){
     const days = pickDayList(vn);
     const months = pickMonthList(vn);
-    if (heatGran === 'month') drawHeatMonth(months, days);
-    else drawHeatDay(days);
+    if (heatGran === 'month') drawHeatMonth(months, days, basis);
+    else drawHeatDay(days, basis);
   }
 
   function showHeatError(msg){
@@ -1423,9 +1477,11 @@
 
   function refreshChart() {
     if (chartKind === 'heat') {
-      fetchDataJson('vnstat.json')
-        .then(vn => { drawHeatmap(vn); })
-        .catch(err => showHeatError(err.message || err));
+      // 先取额度算出「每日平均量」基准，再画（固定值色阶）
+      loadHeatBasis()
+        .then(basis => fetchDataJson('vnstat.json')
+          .then(vn => { drawHeatmap(vn, basis); })
+          .catch(err => showHeatError(err.message || err)));
       return;
     }
 
@@ -1482,7 +1538,7 @@
 
     document.getElementById('chartCardTitle').textContent = (k === 'heat') ? '🗓 热力图' : '📈 交互图表';
     document.getElementById('chartHint').textContent = (k === 'heat')
-      ? '热力图数据来自 vnstat.json 的 traffic.day / traffic.month。「按天」的窗口长度受 DailyDays 限制（默认 62 天），靠前的月份在「按月」里可能没有日级明细。'
+      ? '热力图数据来自 vnstat.json 的 traffic.day / traffic.month。色阶是固定值：按「额度 ÷ 配额周期天数 = 每日平均量」分 5 档，最深两档表示超过每日平均量。「按天」的窗口长度受 DailyDays 限制（默认 62 天），靠前的月份在「按月」里可能没有日级明细。'
       : '带宽(平均)=每个时间桶内的流量 ÷ 时间桶长度（5分钟/小时/天/月），用于观察趋势（不是秒级实时）。总量是面积层，rx/tx 是分解层，虚线是趋势层，灰线是均值参照。';
 
     setStatusText();
@@ -1814,6 +1870,7 @@
       return;
     }
     await refreshQuotaAlarm();
+    if (chartKind === 'heat') refreshChart();
   };
 
 

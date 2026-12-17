@@ -78,6 +78,12 @@ def check_conventions():
         ("热力图有日/月切换", "btn_heat_day" in idx and "btn_heat_month" in idx),
         ("热力图取 traffic.day / traffic.month", "pickDayList" in idx and "pickMonthList" in idx),
         ("热力图月视图带日级迷你格", "mo-mini" in idx),
+        # —— 热力图固定值色阶 ——
+        ("色阶按固定档位边界分档", "HEAT_EDGES" in idx),
+        ("色阶基准=额度÷配额周期天数", "quotaCycleDays" in idx and "loadHeatBasis" in idx),
+        ("读不到额度时退回相对口径", "heatLevelRel" in idx),
+        ("色阶只有 5 档（无 6 档残留）", "--hm6" not in idx and ".hm-cell.l6" not in idx and ".mo-mini i.l6" not in idx),
+        ("图例灰块标注无数据", "无数据" in idx),
         # —— 安全约定 ——
         ("全页不拼 innerHTML", "innerHTML" not in idx),
     ]
