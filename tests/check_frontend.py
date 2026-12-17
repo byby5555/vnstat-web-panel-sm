@@ -68,6 +68,18 @@ def check_conventions():
         ("不再用 innerHTML 拼错误信息", "innerHTML =" not in idx),
         ("图片走 fetch + blob", "URL.createObjectURL" in idx),
         ("登录页已拦开放重定向", "!/^\\/(?!\\/)/.test(next)" in log),
+        # —— 图表分层 ——
+        ("曲线有总量面积层", "areaStyle" in idx),
+        ("曲线有趋势层均线", "rollingMean" in idx),
+        ("曲线 y 轴零基线", "min: 0," in idx),
+        ("5 分钟粒度默认不平滑", "smooth = bucketMode !== 'fivemin'" in idx),
+        ("曲线有指标条", "renderChartMetrics" in idx and "chartMetrics" in idx),
+        # —— 热力图 ——
+        ("热力图有日/月切换", "btn_heat_day" in idx and "btn_heat_month" in idx),
+        ("热力图取 traffic.day / traffic.month", "pickDayList" in idx and "pickMonthList" in idx),
+        ("热力图月视图带日级迷你格", "mo-mini" in idx),
+        # —— 安全约定 ——
+        ("全页不拼 innerHTML", "innerHTML" not in idx),
     ]
     for name, cond in checks:
         ok(name) if cond else bad(name)

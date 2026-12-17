@@ -34,6 +34,10 @@
       --legend: #dbeafe;
       --tooltipBg: rgba(15,23,42,.92);
       --tooltipBorder: rgba(255,255,255,.14);
+
+      /* 热力图色阶：数值越大颜色越重 */
+      --hm0: rgba(255,255,255,.06);
+      --hm1:#1e3a5f; --hm2:#1d4ed8; --hm3:#3b82f6; --hm4:#93c5fd;
     }
 
     [data-theme="light"]{
@@ -63,6 +67,10 @@
       --legend: #1f2a44;
       --tooltipBg: rgba(255,255,255,.96);
       --tooltipBorder: rgba(15,23,42,.12);
+
+      /* 浅色主题下反过来：数值越大颜色越深 */
+      --hm0: rgba(15,23,42,.06);
+      --hm1:#bfdbfe; --hm2:#93c5fd; --hm3:#60a5fa; --hm4:#2563eb;
     }
 
     *{box-sizing:border-box}
@@ -250,6 +258,66 @@
       background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 60%);
     }
     .small{color:var(--muted);font-size:12px;margin-top:10px}
+    .hidden{display:none!important}
+
+    /* 图表指标条（曲线视图） */
+    .m-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px 0 2px}
+    @media (max-width:760px){ .m-row{grid-template-columns:repeat(2,minmax(0,1fr))} }
+    .m-metric{padding:12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--cardBorder)}
+    [data-theme="light"] .m-metric{background: rgba(255,255,255,.75)}
+    .m-metric .lbl{font-size:11px;color:var(--muted)}
+    .m-metric .val{font-size:18px;font-weight:700;margin-top:4px}
+    .m-metric .sub{font-size:11px;color:var(--muted);margin-top:4px}
+    .m-metric.accent .val{color:var(--accent)}
+    .m-metric.accent2 .val{color:var(--accent2)}
+
+    /* 热力图 · 按天 */
+    .hm-months{display:flex;gap:3px;font-size:11px;color:var(--muted);margin:0 0 4px 30px;white-space:nowrap;overflow-x:auto;padding-bottom:2px}
+    .hm-months span{flex:0 0 13px;min-width:13px;overflow:visible}
+    .hm-body{display:flex;gap:6px;align-items:flex-start;min-width:0}
+    .hm-wd{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);flex:0 0 24px}
+    .hm-wd span{height:13px;line-height:13px}
+    .hm-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);gap:3px;overflow-x:auto;padding-bottom:4px;min-width:0;max-width:100%}
+    .hm-cell{width:13px;height:13px;border-radius:3px;background:var(--hm0)}
+    .hm-cell.l1{background:var(--hm1)}
+    .hm-cell.l2{background:var(--hm2)}
+    .hm-cell.l3{background:var(--hm3)}
+    .hm-cell.l4{background:var(--hm4)}
+    .hm-legend{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+    .hm-legend i{width:13px;height:13px;border-radius:3px;display:inline-block}
+    .hm-legend i.l1{background:var(--hm1)}
+    .hm-legend i.l2{background:var(--hm2)}
+    .hm-legend i.l3{background:var(--hm3)}
+    .hm-legend i.l4{background:var(--hm4)}
+    .hm-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px}
+    .hm-stats div{font-size:11px;color:var(--muted)}
+    .hm-stats b{display:block;color:var(--text);font-size:14px;margin-top:2px}
+
+    /* 热力图 · 按月 */
+    .mo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:6px}
+    @media (max-width:860px){ .mo-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+    @media (max-width:560px){ .mo-grid{grid-template-columns:1fr} }
+    .mo-card{border:1px solid var(--cardBorder);border-radius:14px;padding:12px;background:rgba(255,255,255,.05);position:relative;overflow:hidden}
+    [data-theme="light"] .mo-card{background: rgba(255,255,255,.6)}
+    .mo-card.l1{border-color:var(--hm1)}
+    .mo-card.l2{border-color:var(--hm2)}
+    .mo-card.l3{border-color:var(--hm3)}
+    .mo-card.l4{border-color:var(--hm4)}
+    .mo-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    .mo-name{font-size:13px;font-weight:700}
+    .mo-name span{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+    .mo-total{font-size:15px;font-weight:700}
+    .mo-sub{font-size:11px;color:var(--muted);margin-top:6px}
+    .mo-mini{display:flex;gap:1px;margin-top:9px;height:22px;align-items:flex-end}
+    .mo-mini i{flex:1 1 0;min-width:0;border-radius:1px;background:var(--hm0);height:20%}
+    .mo-mini i.l1{background:var(--hm1)}
+    .mo-mini i.l2{background:var(--hm2)}
+    .mo-mini i.l3{background:var(--hm3)}
+    .mo-mini i.l4{background:var(--hm4)}
+    .mo-mini i.void{background:rgba(255,255,255,.04);height:14%}
+    [data-theme="light"] .mo-mini i.void{background:rgba(15,23,42,.05)}
+    .mo-foot{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
+    .mo-foot b{color:var(--text);font-weight:600}
 
     pre{
       margin:0;
@@ -441,28 +509,40 @@
 
   <div class="card">
     <div class="cardhead">
-      <h2>📈 交互图表</h2>
+      <h2 id="chartCardTitle">📈 交互图表</h2>
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <div class="seg" aria-label="view toggle">
+        <div class="seg" aria-label="图表类型">
+          <button id="btn_kind_curve" class="active">曲线</button>
+          <button id="btn_kind_heat">热力图</button>
+        </div>
+
+        <div class="seg" id="seg_view" aria-label="view toggle">
           <button id="btn_view_traffic" class="active">流量(总量)</button>
           <button id="btn_view_rate">带宽(平均)</button>
         </div>
 
-        <div class="seg" aria-label="mode toggle">
+        <div class="seg" id="seg_mode" aria-label="mode toggle">
           <button id="btn_5min">5分钟</button>
           <button id="btn_hour" class="active">小时</button>
           <button id="btn_day">天</button>
           <button id="btn_month">月</button>
         </div>
+
+        <div class="seg hidden" id="seg_heat" aria-label="热力图粒度">
+          <button id="btn_heat_day" class="active">按天</button>
+          <button id="btn_heat_month">按月</button>
+        </div>
       </div>
     </div>
 
-    <div class="hint">
+    <div class="hint" id="chartHint">
       带宽(平均)=每个时间桶内的流量 ÷ 时间桶长度（5分钟/小时/天/月），用于观察趋势（不是秒级实时）。
     </div>
 
+    <div id="chartMetrics" class="m-row"></div>
     <div id="chart"></div>
+    <div id="heatmapWrap" class="hidden"></div>
     <div class="small" id="chartUpdated">图表最后刷新：-</div>
   </div>
 
@@ -623,6 +703,8 @@
   let view = 'traffic'; // traffic | rate
   let mode = 'hour';    // fivemin | hour | day | month
   let chart;
+  let chartKind = 'curve'; // curve | heat
+  let heatGran = 'day';    // day | month
 
   document.getElementById('ifaceName').textContent = IFACE_NAME === 'auto' ? '自动' : IFACE_NAME;
 
@@ -635,6 +717,7 @@
     if (t === 'auto') t = isDaytimeByBrowser() ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', t);
     if (chart) { chart.dispose(); chart=null; refreshChart(); }
+    else if (chartKind === 'heat') { refreshChart(); }
   }
   function initTheme(){
     const saved = localStorage.getItem(THEME_KEY) || 'auto';
@@ -658,6 +741,11 @@
   }
 
   function setStatusText(){
+    if (chartKind === 'heat'){
+      document.getElementById('viewName').textContent = '热力图';
+      document.getElementById('modeName').textContent = (heatGran === 'month') ? '月' : '日';
+      return;
+    }
     document.getElementById('viewName').textContent = (view === 'traffic') ? "流量" : "带宽";
     const map = {fivemin:"5分钟", hour:"小时", day:"天", month:"月"};
     document.getElementById('modeName').textContent = map[mode] || mode;
@@ -764,8 +852,62 @@
     return 3600;
   }
 
+  // ===== 曲线分层：总量层 / 分解层 / 趋势层 / 参照层 =====
+  // 趋势层的均线窗口按粒度自适应：5分钟看1小时、小时看6小时、天看7日、月看3月
+  const TREND_WIN = { fivemin: 12, hour: 6, day: 7, month: 3 };
+  const TREND_LABEL = { fivemin: '1 小时均线', hour: '6 小时均线', day: '7 日均线', month: '3 月均线' };
+
+  function rollingMean(vals, win){
+    const out = [];
+    for (let i = 0; i < vals.length; i++){
+      let s = 0, n = 0;
+      for (let j = Math.max(0, i - win + 1); j <= i; j++){ s += Number(vals[j]) || 0; n++; }
+      out.push(n ? s / n : 0);
+    }
+    return out;
+  }
+
+  function renderChartMetrics(values, labels, fmt, isRate, trendLabel){
+    const row = document.getElementById('chartMetrics');
+    if (!row) return;
+    row.textContent = '';
+    const nums = values.map(v => Number(v) || 0);
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const avg = nums.length ? sum / nums.length : 0;
+    let peakIdx = 0;
+    for (let i = 1; i < nums.length; i++) if (nums[i] > nums[peakIdx]) peakIdx = i;
+
+    function cell(lbl, val, sub, cls){
+      const d = document.createElement('div');
+      d.className = 'm-metric' + (cls ? ' ' + cls : '');
+      const a = document.createElement('div'); a.className = 'lbl'; a.textContent = lbl;
+      const b = document.createElement('div'); b.className = 'val'; b.textContent = val;
+      const c = document.createElement('div'); c.className = 'sub'; c.textContent = sub;
+      d.appendChild(a); d.appendChild(b); d.appendChild(c);
+      row.appendChild(d);
+    }
+
+    if (isRate){
+      cell('区间均速', fmt(avg), '各桶平均速率的均值', 'accent');
+      cell('峰值速率', fmt(nums[peakIdx]), labels[peakIdx] || '', 'accent2');
+      cell('趋势层', trendLabel, '波动被均线压平', '');
+      cell('采样点', String(nums.length) + ' 点', '零基线显示', '');
+    } else {
+      cell('区间合计', fmt(sum), (labels[0] || '') + ' → ' + (labels[labels.length-1] || ''), 'accent');
+      cell('峰值', fmt(nums[peakIdx]), labels[peakIdx] || '', 'accent2');
+      cell('均值参考线', fmt(avg), '灰色虚线', '');
+      cell('采样点', String(nums.length) + ' 点', '零基线显示', '');
+    }
+  }
+
   function renderChart(series, modeForBucket) {
     if (!chart) chart = echarts.init(document.getElementById('chart'));
+
+    const bucketMode = modeForBucket || mode;
+    const trendWin = TREND_WIN[bucketMode] || 7;
+    const trendLabel = TREND_LABEL[bucketMode] || '均线';
+    // 5 分钟粒度不做平滑：平滑会把真实尖峰抹平
+    const smooth = bucketMode !== 'fivemin';
 
     let yFormatter = formatBytes;
     let tooltipFormatter = formatBytes;
@@ -777,7 +919,7 @@
     if (view === 'rate') {
       const rxBps = [], txBps = [], totalBps = [];
       for (let i=0;i<series.labels.length;i++) {
-        const sec = bucketSecondsFor(modeForBucket, series.labels[i]);
+        const sec = bucketSecondsFor(bucketMode, series.labels[i]);
         const r = (Number(series.rx[i]) || 0) * 8 / sec;
         const t = (Number(series.tx[i]) || 0) * 8 / sec;
         rxBps.push(r); txBps.push(t); totalBps.push(r + t);
@@ -794,12 +936,33 @@
     const legendColor = cssVar('--legend');
     const tooltipBg = cssVar('--tooltipBg');
     const tooltipBorder = cssVar('--tooltipBorder');
+    const accent = cssVar('--accent');
+    const accent2 = cssVar('--accent2');
+    const neon = cssVar('--neon');
+    const warn = cssVar('--warn');
+
+    // 参照层：均值线 + 峰值点
+    let sumV = 0;
+    for (const v of s3) sumV += Number(v) || 0;
+    const avgV = s3.length ? sumV / s3.length : 0;
+    let peakIdx = 0;
+    for (let i = 1; i < s3.length; i++) if ((Number(s3[i])||0) > (Number(s3[peakIdx])||0)) peakIdx = i;
+    const trend = rollingMean(s3, trendWin);
+
+    renderChartMetrics(s3, series.labels, yFormatter, view === 'rate', trendLabel);
+
+    const peakVal = Number(s3[peakIdx]) || 0;
+    const peakText = (view === 'rate')
+      ? (peakVal / 1048576).toFixed(1) + ' Mbps'
+      : (peakVal / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+    const peakSize = (view === 'rate') ? 58 : 48;
 
     chart.setOption({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
         confine: true,
+        axisPointer: { type: 'cross', label: { backgroundColor: tooltipBg } },
         valueFormatter: (v) => tooltipFormatter(v),
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
@@ -807,17 +970,18 @@
         textStyle: { color: cssVar('--text') },
         extraCssText: 'border-radius:12px; box-shadow: 0 14px 30px rgba(0,0,0,.18);'
       },
-      legend: { data: legend, textStyle: { color: legendColor } },
+      legend: { data: ['总计', legend[0], legend[1], trendLabel], textStyle: { color: legendColor } },
       grid: { left: 18, right: 18, top: 58, bottom: 62, containLabel: true },
       xAxis: {
         type: 'category',
         data: series.labels,
         boundaryGap: false,
         axisLine: { lineStyle: { color: axis } },
-        axisLabel: { color: cssVar('--muted') }
+        axisLabel: { color: cssVar('--muted'), hideOverlap: true }
       },
       yAxis: {
         type: 'value',
+        min: 0,
         name: yName,
         nameTextStyle: { color: cssVar('--muted') },
         axisLine: { lineStyle: { color: axis } },
@@ -835,9 +999,42 @@
         }
       ],
       series: [
-        { name: legend[0], type: 'line', showSymbol: false, data: s1, smooth: true, lineStyle:{width:2} },
-        { name: legend[1], type: 'line', showSymbol: false, data: s2, smooth: true, lineStyle:{width:2} },
-        { name: legend[2], type: 'line', showSymbol: false, data: s3, smooth: true, lineStyle:{width:2, opacity:.85} }
+        {
+          // 总量层：面积压底 + 主线
+          name: '总计', type: 'line', showSymbol: false, smooth: smooth, z: 3,
+          data: s3,
+          lineStyle: { width: 2.6, color: accent },
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(96,165,250,.30)' },
+            { offset: 1, color: 'rgba(96,165,250,.02)' }
+          ]) },
+          markLine: {
+            symbol: 'none', silent: true,
+            label: { color: cssVar('--muted'), fontSize: 11, position: 'insideEndTop', formatter: '均值' },
+            lineStyle: { color: 'rgba(226,232,240,.45)', type: 'dashed', width: 1.2 },
+            data: [{ yAxis: avgV }]
+          },
+          markPoint: {
+            symbol: 'pin', symbolSize: peakSize, symbolOffset: [0, -6],
+            itemStyle: { color: accent2 },
+            label: { color: '#ffffff', fontSize: 10, formatter: peakText },
+            data: [{ coord: [peakIdx, s3[peakIdx]] }]
+          }
+        },
+        {
+          // 分解层：上下行细线
+          name: legend[0], type: 'line', showSymbol: false, smooth: smooth, z: 2,
+          data: s1, lineStyle: { width: 1.5, color: neon, opacity: .9 }
+        },
+        {
+          name: legend[1], type: 'line', showSymbol: false, smooth: smooth, z: 2,
+          data: s2, lineStyle: { width: 1.5, color: accent2, opacity: .9 }
+        },
+        {
+          // 趋势层
+          name: trendLabel, type: 'line', showSymbol: false, smooth: true, z: 1,
+          data: trend, lineStyle: { width: 1.8, color: warn, type: 'dashed', opacity: .9 }
+        }
       ]
     }, true);
 
@@ -938,6 +1135,242 @@
     return { labels, rx, tx, total };
   }
 
+  // ===== 热力图：按天 / 按月 =====
+  function heatPad(n){ return (n < 10 ? '0' : '') + n; }
+  function fmtGB(bytes){ return (Number(bytes)||0) / 1024 / 1024 / 1024; }
+  function fmtGBText(bytes){ return fmtGB(bytes).toFixed(2) + ' GB'; }
+  function fmtGBText1(bytes){ return fmtGB(bytes).toFixed(1) + ' GB'; }
+
+  function hEl(tag, cls, text){
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+
+  // 色阶：按窗口内最大值分 5 档
+  function heatLevel(v, max){
+    if (!max || v <= 0) return 0;
+    const r = v / max;
+    if (r > 0.75) return 4;
+    if (r > 0.50) return 3;
+    if (r > 0.25) return 2;
+    if (r > 0.05) return 1;
+    return 0;
+  }
+
+  function pickDayList(vn){
+    const iface = pickInterface(vn);
+    if (!iface || !iface.traffic) return [];
+    const arr = iface.traffic.day || iface.traffic.days || [];
+    const out = [];
+    for (const item of arr){
+      const d = item.date || {};
+      const y = Number(d.year)||0, m = Number(d.month)||0, dd = Number(d.day)||0;
+      if (!y || !m || !dd) continue;
+      const rx = Number(item.rx ?? item.rx_bytes ?? 0) || 0;
+      const tx = Number(item.tx ?? item.tx_bytes ?? 0) || 0;
+      out.push({ y, m, d: dd, key: y*10000+m*100+dd, rx, tx, total: rx+tx });
+    }
+    out.sort((a,b)=>a.key-b.key);
+    return out;
+  }
+
+  function pickMonthList(vn){
+    const iface = pickInterface(vn);
+    if (!iface || !iface.traffic) return [];
+    const arr = iface.traffic.month || iface.traffic.months || [];
+    const out = [];
+    for (const item of arr){
+      const d = item.date || {};
+      const y = Number(d.year)||0, m = Number(d.month)||0;
+      if (!y || !m) continue;
+      const rx = Number(item.rx ?? item.rx_bytes ?? 0) || 0;
+      const tx = Number(item.tx ?? item.tx_bytes ?? 0) || 0;
+      out.push({ y, m, key: y*100+m, rx, tx, total: rx+tx });
+    }
+    out.sort((a,b)=>a.key-b.key);
+    return out;
+  }
+
+  function heatLegend(note){
+    const legend = hEl('div','hm-legend');
+    legend.appendChild(hEl('span', null, '少'));
+    ['', 'l1', 'l2', 'l3', 'l4'].forEach(cls => {
+      const i = hEl('i', cls || null);
+      if (!cls) i.style.background = cssVar('--hm0');
+      legend.appendChild(i);
+    });
+    legend.appendChild(hEl('span', null, '多'));
+    if (note) legend.appendChild(hEl('span', null, note));
+    return legend;
+  }
+
+  function heatStats(items){
+    const stats = hEl('div','hm-stats');
+    items.forEach(it => {
+      const d = hEl('div');
+      d.appendChild(document.createTextNode(it[0]));
+      d.appendChild(hEl('b', null, it[1]));
+      stats.appendChild(d);
+    });
+    return stats;
+  }
+
+  function drawHeatDay(days){
+    const wrap = document.getElementById('heatmapWrap');
+    wrap.textContent = '';
+    if (!days.length){
+      wrap.appendChild(hEl('div','small','vnstat.json 里没有 traffic.day 数据'));
+      return;
+    }
+
+    const maxDay = days.reduce((m,x)=> x.total > m ? x.total : m, 0);
+    const first = days[0];
+    // 周一为一周起点
+    const offset = (new Date(Date.UTC(first.y, first.m-1, first.d)).getUTCDay() + 6) % 7;
+    const cols = Math.ceil((days.length + offset) / 7);
+
+    const monthsRow = hEl('div','hm-months');
+    const hmBody = hEl('div','hm-body');
+    const wdCol = hEl('div','hm-wd');
+    ['一','二','三','四','五','六','日'].forEach(w => wdCol.appendChild(hEl('span', null, w)));
+    const grid = hEl('div','hm-grid');
+
+    let prevMonth = 0;
+    for (let c = 0; c < cols; c++){
+      const idx = c * 7 - offset;
+      let label = '';
+      if (idx >= 0 && idx < days.length){
+        const mo = days[idx].m;
+        if (mo !== prevMonth){ label = mo + '月'; prevMonth = mo; }
+      }
+      monthsRow.appendChild(hEl('span', null, label));
+
+      for (let r = 0; r < 7; r++){
+        const i = c * 7 + r - offset;
+        const cell = hEl('div','hm-cell');
+        if (i >= 0 && i < days.length){
+          const lvl = heatLevel(days[i].total, maxDay);
+          if (lvl) cell.classList.add('l' + lvl);
+          cell.title = days[i].y + '-' + heatPad(days[i].m) + '-' + heatPad(days[i].d) + ' ' + fmtGBText(days[i].total);
+        }
+        grid.appendChild(cell);
+      }
+    }
+    hmBody.appendChild(wdCol);
+    hmBody.appendChild(grid);
+    wrap.appendChild(monthsRow);
+    wrap.appendChild(hmBody);
+    wrap.appendChild(heatLegend('（每格 = 一天）'));
+
+    const sum = days.reduce((s,x)=> s + x.total, 0);
+    const peak = days.reduce((b,x)=> x.total > b.total ? x : b, days[0]);
+    wrap.appendChild(heatStats([
+      ['统计窗口', days.length + ' 天'],
+      ['日均', fmtGBText1(sum / days.length)],
+      ['单日峰值', fmtGBText1(peak.total) + '（' + heatPad(peak.m) + '-' + heatPad(peak.d) + '）'],
+      ['窗口总量', fmtGBText1(sum)]
+    ]));
+  }
+
+  function drawHeatMonth(months, days){
+    const wrap = document.getElementById('heatmapWrap');
+    wrap.textContent = '';
+    if (!months.length){
+      wrap.appendChild(hEl('div','small','vnstat.json 里没有 traffic.month 数据'));
+      return;
+    }
+
+    const maxMonth = months.reduce((m,x)=> x.total > m ? x.total : m, 0);
+    const maxDay = days.reduce((m,x)=> x.total > m ? x.total : m, 0);
+    const grid = hEl('div','mo-grid');
+
+    for (const mo of months){
+      const card = hEl('div','mo-card');
+      const lvl = heatLevel(mo.total, maxMonth);
+      if (lvl) card.classList.add('l' + lvl);
+
+      const head = hEl('div','mo-head');
+      const name = hEl('div','mo-name');
+      name.appendChild(document.createTextNode(mo.m + '月'));
+      name.appendChild(hEl('span', null, mo.y + ' 年'));
+      head.appendChild(name);
+      head.appendChild(hEl('div','mo-total', fmtGBText1(mo.total)));
+      card.appendChild(head);
+
+      // 格内保留该月每天一格的迷你热力条：月一层可以直接下钻到日一层
+      const byDay = {};
+      for (const d of days) if (d.y === mo.y && d.m === mo.m) byDay[d.d] = d;
+      const dim = new Date(Date.UTC(mo.y, mo.m, 0)).getUTCDate();
+      const keys = Object.keys(byDay).map(Number).sort((a,b)=>a-b);
+      const covered = keys.length;
+      const range = covered
+        ? (keys[0] === keys[keys.length-1] ? String(keys[0]) : keys[0] + '–' + keys[keys.length-1])
+        : '';
+
+      const mini = hEl('div','mo-mini');
+      let peakDay = null;
+      for (let d = 1; d <= dim; d++){
+        const i = hEl('i');
+        if (byDay[d]){
+          const l2 = heatLevel(byDay[d].total, maxDay);
+          if (l2) i.classList.add('l' + l2);
+          if (!peakDay || byDay[d].total > peakDay.total) peakDay = byDay[d];
+          i.title = d + '日 ' + fmtGBText(byDay[d].total);
+        } else {
+          i.className = 'void';
+          i.title = d + '日 无日级明细';
+        }
+        mini.appendChild(i);
+      }
+      card.appendChild(mini);
+
+      card.appendChild(hEl('div','mo-sub',
+        covered === 0
+          ? '该月无日级明细（traffic.day 未覆盖，通常是 DailyDays 不够）'
+          : (covered < dim
+              ? ('本月仅 ' + covered + ' 天有日级明细（' + range + ' 号）')
+              : '整月有日级明细')));
+
+      const foot = hEl('div','mo-foot');
+      const f1 = hEl('div'); f1.appendChild(document.createTextNode('日均 '));
+      f1.appendChild(hEl('b', null, covered ? fmtGBText1(mo.total / covered) : '--'));
+      const f2 = hEl('div'); f2.appendChild(document.createTextNode('最高单日 '));
+      f2.appendChild(hEl('b', null, peakDay ? (heatPad(peakDay.m) + '-' + heatPad(peakDay.d) + ' / ' + fmtGBText1(peakDay.total)) : '--'));
+      foot.appendChild(f1); foot.appendChild(f2);
+      card.appendChild(foot);
+
+      grid.appendChild(card);
+    }
+    wrap.appendChild(grid);
+    wrap.appendChild(heatLegend('（每格 = 一天；边框颜色 = 整月量级）'));
+
+    const sumM = months.reduce((s,x)=> s + x.total, 0);
+    const peakM = months.reduce((b,x)=> x.total > b.total ? x : b, months[0]);
+    wrap.appendChild(heatStats([
+      ['统计窗口', months.length + ' 个月'],
+      ['月均', fmtGBText1(sumM / months.length)],
+      ['最高月', fmtGBText1(peakM.total) + '（' + peakM.m + '月）'],
+      ['窗口总量', fmtGBText1(sumM)]
+    ]));
+  }
+
+  function drawHeatmap(vn){
+    const days = pickDayList(vn);
+    const months = pickMonthList(vn);
+    if (heatGran === 'month') drawHeatMonth(months, days);
+    else drawHeatDay(days);
+  }
+
+  function showHeatError(msg){
+    const wrap = document.getElementById('heatmapWrap');
+    wrap.textContent = '';
+    const d = hEl('div','small','读取失败：' + msg);
+    d.style.color = cssVar('--bad');
+    wrap.appendChild(d);
+  }
+
   function showChartError(msg){
     const el = document.getElementById('chart');
     el.textContent = '读取失败：' + msg;
@@ -948,6 +1381,13 @@
   }
 
   function refreshChart() {
+    if (chartKind === 'heat') {
+      fetchDataJson('vnstat.json')
+        .then(vn => { drawHeatmap(vn); })
+        .catch(err => showHeatError(err.message || err));
+      return;
+    }
+
     if (mode === 'fivemin') {
       fetchDataJson('vnstat_5min.json')
         .then(vn => {
@@ -985,6 +1425,37 @@
     refreshChart();
   }
 
+  function setChartKind(k) {
+    chartKind = k;
+    document.getElementById('btn_kind_curve').classList.toggle('active', k === 'curve');
+    document.getElementById('btn_kind_heat').classList.toggle('active', k === 'heat');
+    document.getElementById('seg_view').classList.toggle('hidden', k === 'heat');
+    document.getElementById('seg_mode').classList.toggle('hidden', k === 'heat');
+    document.getElementById('seg_heat').classList.toggle('hidden', k !== 'heat');
+    document.getElementById('chart').classList.toggle('hidden', k === 'heat');
+    document.getElementById('chartMetrics').classList.toggle('hidden', k === 'heat');
+    document.getElementById('heatmapWrap').classList.toggle('hidden', k !== 'heat');
+
+    // 图表实例在隐藏容器里尺寸为 0，切换时直接丢弃，下次重建
+    if (chart) { chart.dispose(); chart = null; }
+
+    document.getElementById('chartCardTitle').textContent = (k === 'heat') ? '🗓 热力图' : '📈 交互图表';
+    document.getElementById('chartHint').textContent = (k === 'heat')
+      ? '热力图数据来自 vnstat.json 的 traffic.day / traffic.month。「按天」的窗口长度受 DailyDays 限制（默认 62 天），靠前的月份在「按月」里可能没有日级明细。'
+      : '带宽(平均)=每个时间桶内的流量 ÷ 时间桶长度（5分钟/小时/天/月），用于观察趋势（不是秒级实时）。总量是面积层，rx/tx 是分解层，虚线是趋势层，灰线是均值参照。';
+
+    setStatusText();
+    refreshChart();
+  }
+
+  function setHeatGran(g) {
+    heatGran = g;
+    document.getElementById('btn_heat_day').classList.toggle('active', g === 'day');
+    document.getElementById('btn_heat_month').classList.toggle('active', g === 'month');
+    setStatusText();
+    refreshChart();
+  }
+
   document.getElementById('btn_5min').onclick = () => setMode('fivemin');
   document.getElementById('btn_hour').onclick = () => setMode('hour');
   document.getElementById('btn_day').onclick = () => setMode('day');
@@ -992,6 +1463,11 @@
 
   document.getElementById('btn_view_traffic').onclick = () => setView('traffic');
   document.getElementById('btn_view_rate').onclick = () => setView('rate');
+
+  document.getElementById('btn_kind_curve').onclick = () => setChartKind('curve');
+  document.getElementById('btn_kind_heat').onclick = () => setChartKind('heat');
+  document.getElementById('btn_heat_day').onclick = () => setHeatGran('day');
+  document.getElementById('btn_heat_month').onclick = () => setHeatGran('month');
 
   // ===== VPS/浏览器 时区时间 =====
   function refreshClocks(){
