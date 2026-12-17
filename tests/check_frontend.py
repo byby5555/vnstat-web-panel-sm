@@ -80,10 +80,18 @@ def check_conventions():
         ("热力图月视图带日级迷你格", "mo-mini" in idx),
         # —— 热力图固定值色阶 ——
         ("色阶按窗口峰值百分比分档", "const r = v / max;" in idx and "r > 0.72" in idx and "r > 0.18" in idx),
-        ("色阶不依赖额度读数", "loadHeatBasis" not in idx and "quotaCycleDays" not in idx and "HEAT_EDGES" not in idx),
+        ("色阶不依赖额度读数", "loadHeatBasis" not in idx and "quotaCycleDays" not in idx and "const HEAT_EDGES =" not in idx),
         ("无相对口径退路残留", "heatLevelRel" not in idx),
         ("色阶只有 5 档（无 6 档残留）", "--hm6" not in idx and ".hm-cell.l6" not in idx and ".mo-mini i.l6" not in idx),
         ("图例灰块标注无数据", "无数据" in idx),
+        # —— 热力图 · 按小时 ——
+        ("热力图有月/天/小时三档", "btn_heat_month" in idx and "btn_heat_day" in idx and "btn_heat_hour" in idx),
+        ("粒度顺序为月→天→小时", idx.index("btn_heat_month") < idx.index("btn_heat_day") < idx.index("btn_heat_hour")),
+        ("按小时读 traffic.hour", "traffic.hour" in idx and "pickHourList" in idx),
+        ("按小时每行一天 24 列", "hh-row" in idx and "hh-cell" in idx and "repeat(24,15px)" in idx),
+        ("按小时用独立档位", "heatLevelHour" in idx and "HEAT_EDGES_HOUR" in idx),
+        ("天/月仍用全局档位", "≤18% / ≤40% / ≤55% / ≤72% / 峰值" in idx),
+        ("粒度胶囊按小时显示小时", "heatGran === 'hour') ? '小时'" in idx),
         # —— 安全约定 ——
         ("全页不拼 innerHTML", "innerHTML" not in idx),
     ]

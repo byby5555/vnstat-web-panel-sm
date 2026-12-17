@@ -307,6 +307,18 @@
     .hm-legend i.l4{background:var(--hm4)}
     .hm-legend i.l5{background:var(--hm5)}
     .hm-cap{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.8}
+    /* 热力图 · 按小时（每行一天，24 列小时） */
+    .hh-head{display:grid;grid-template-columns:46px repeat(24,15px);gap:3px;font-size:10px;color:var(--muted);margin:0 0 4px}
+    .hh-head span{text-align:center}
+    .hh-row{display:grid;grid-template-columns:46px repeat(24,15px);gap:3px;align-items:center;margin-bottom:3px}
+    .hh-date{font-size:10px;color:var(--muted);text-align:right;white-space:nowrap}
+    .hh-row.today .hh-date{color:var(--text);font-weight:700}
+    .hh-cell{width:15px;height:15px;border-radius:3px;background:var(--hm0)}
+    .hh-cell.l1{background:var(--hm1)}
+    .hh-cell.l2{background:var(--hm2)}
+    .hh-cell.l3{background:var(--hm3)}
+    .hh-cell.l4{background:var(--hm4)}
+    .hh-cell.l5{background:var(--hm5)}
     .hm-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px}
     .hm-stats div{font-size:11px;color:var(--muted)}
     .hm-stats b{display:block;color:var(--text);font-size:14px;margin-top:2px}
@@ -551,8 +563,9 @@
         </div>
 
         <div class="seg hidden" id="seg_heat" aria-label="热力图粒度">
-          <button id="btn_heat_day" class="active">按天</button>
           <button id="btn_heat_month">按月</button>
+          <button id="btn_heat_day" class="active">按天</button>
+          <button id="btn_heat_hour">按小时</button>
         </div>
       </div>
     </div>
@@ -764,7 +777,7 @@
   function setStatusText(){
     if (chartKind === 'heat'){
       document.getElementById('viewName').textContent = '热力图';
-      document.getElementById('modeName').textContent = (heatGran === 'month') ? '月' : '日';
+      document.getElementById('modeName').textContent = (heatGran === 'month') ? '月' : (heatGran === 'hour') ? '小时' : '日';
       return;
     }
     document.getElementById('viewName').textContent = (view === 'traffic') ? "流量" : "带宽";
@@ -1197,8 +1210,98 @@
   }
 
   // 图例下方的口径说明
-  function heatScaleNote(){
-    return '色阶口径：按窗口内单日峰值分档（≤18% / ≤40% / ≤55% / ≤72% / 峰值）';
+  function heatScaleNote(unit, edges){
+    return '色阶口径：按窗口内' + (unit || '单日') + '峰值分档（' + (edges || '≤18% / ≤40% / ≤55% / ≤72% / 峰值') + '）';
+  }
+
+  // 小时级数据：traffic.hour（老版本字段名 hours）
+  function pickHourList(vn){
+    const iface = pickInterface(vn);
+    if (!iface || !iface.traffic) return [];
+    const arr = iface.traffic.hour || iface.traffic.hours || [];
+    const byDay = new Map();
+    for (const item of arr){
+      const d = item.date || {};
+      const y = Number(d.year)||0, m = Number(d.month)||0, dd = Number(d.day)||0;
+      const t = item.time || {};
+      const hh = Number(t.hour);
+      if (!y || !m || !dd || !(hh >= 0 && hh <= 23)) continue;
+      const rx = Number(item.rx ?? item.rx_bytes ?? 0) || 0;
+      const tx = Number(item.tx ?? item.tx_bytes ?? 0) || 0;
+      const key = y*10000+m*100+dd;
+      let row = byDay.get(key);
+      if (!row){
+        row = { y, m, d: dd, key, hours: new Array(24).fill(0) };
+        byDay.set(key, row);
+      }
+      row.hours[hh] = rx + tx;
+    }
+    return [...byDay.values()].sort((a,b)=> a.key - b.key);
+  }
+
+  // 按小时：每行一天，24 列 = 0..23 点
+  function drawHeatHour(rows){
+    const wrap = document.getElementById('heatmapWrap');
+    wrap.textContent = '';
+    if (!rows.length){
+      wrap.appendChild(hEl('div','small','vnstat.json 里没有 traffic.hour 数据（需 vnstat 保留小时级数据）'));
+      return;
+    }
+
+    let maxHour = 0;
+    for (const r of rows) for (const v of r.hours) if (v > maxHour) maxHour = v;
+
+    const head = hEl('div','hh-head');
+    head.appendChild(hEl('span', null, ''));
+    for (let h = 0; h < 24; h++) head.appendChild(hEl('span', null, (h % 3 === 0) ? String(h) : ''));
+    wrap.appendChild(head);
+
+    const today = todayKey();
+    let total = 0;
+    let peak = null;
+    const hourSum = new Array(24).fill(0);
+
+    for (const r of rows){
+      const row = hEl('div','hh-row');
+      if (r.key === today) row.classList.add('today');
+      row.appendChild(hEl('div','hh-date', r.m + '-' + heatPad(r.d)));
+      for (let h = 0; h < 24; h++){
+        const v = r.hours[h];
+        const cell = hEl('div','hh-cell');
+        const lvl = heatLevelHour(v, maxHour);
+        if (lvl) cell.classList.add('l' + lvl);
+        cell.title = r.y + '-' + heatPad(r.m) + '-' + heatPad(r.d) + ' ' + heatPad(h) + ':00 ' + fmtGBText(v);
+        row.appendChild(cell);
+        total += v;
+        hourSum[h] += v;
+        if (v > 0 && (!peak || v > peak.v)) peak = { v, r, h };
+      }
+      wrap.appendChild(row);
+    }
+
+    wrap.appendChild(heatLegend('（每行 = 一天，24 列 = 小时）'));
+    wrap.appendChild(hEl('div','hm-cap', heatScaleNote('单小时', '≤10% / ≤25% / ≤45% / ≤70% / 峰值')));
+
+    const busy = hourSum.indexOf(Math.max.apply(null, hourSum));
+    wrap.appendChild(heatStats([
+      ['统计窗口', rows.length + ' 天'],
+      ['日均', fmtGBText1(rows.length ? total / rows.length : 0)],
+      ['单小时峰值', peak ? (fmtGBText1(peak.v) + '（' + heatPad(peak.r.m) + '-' + heatPad(peak.r.d) + ' ' + heatPad(peak.h) + ':00）') : '--'],
+      ['最忙时段', heatPad(busy) + ':00'],
+      ['窗口总量', fmtGBText1(total)]
+    ]));
+  }
+
+  // 小时视图专用档位：阈值压低，层次更深
+  const HEAT_EDGES_HOUR = [0.10, 0.25, 0.45, 0.70];
+
+  function heatLevelHour(v, max){
+    if (!max || !(v > 0)) return 0;
+    if (v <= max * HEAT_EDGES_HOUR[0]) return 1;
+    if (v <= max * HEAT_EDGES_HOUR[1]) return 2;
+    if (v <= max * HEAT_EDGES_HOUR[2]) return 3;
+    if (v <= max * HEAT_EDGES_HOUR[3]) return 4;
+    return 5;
   }
 
   function pickDayList(vn){
@@ -1409,6 +1512,7 @@
     const days = pickDayList(vn);
     const months = pickMonthList(vn);
     if (heatGran === 'month') drawHeatMonth(months, days);
+    else if (heatGran === 'hour') drawHeatHour(pickHourList(vn));
     else drawHeatDay(days);
   }
 
@@ -1490,7 +1594,7 @@
 
     document.getElementById('chartCardTitle').textContent = (k === 'heat') ? '🗓 热力图' : '📈 交互图表';
     document.getElementById('chartHint').textContent = (k === 'heat')
-      ? '热力图数据来自 vnstat.json 的 traffic.day / traffic.month。色阶按窗口内单日峰值分 5 档（浅→深），不依赖额度，用量少也照样看得出起伏。「按天」的窗口长度受 DailyDays 限制（默认 62 天），靠前的月份在「按月」里可能没有日级明细。'
+      ? '热力图数据来自 vnstat.json 的 traffic.day / traffic.month / traffic.hour。色阶按窗口内峰值分 5 档（浅→深），不依赖额度，用量少也照样看得出起伏。「按天」的窗口长度受 DailyDays 限制（默认 62 天），「按小时」受 HourlyDays 限制（默认 4 天）。'
       : '带宽(平均)=每个时间桶内的流量 ÷ 时间桶长度（5分钟/小时/天/月），用于观察趋势（不是秒级实时）。总量是面积层，rx/tx 是分解层，虚线是趋势层，灰线是均值参照。';
 
     setStatusText();
@@ -1501,6 +1605,7 @@
     heatGran = g;
     document.getElementById('btn_heat_day').classList.toggle('active', g === 'day');
     document.getElementById('btn_heat_month').classList.toggle('active', g === 'month');
+    document.getElementById('btn_heat_hour').classList.toggle('active', g === 'hour');
     setStatusText();
     refreshChart();
   }
@@ -1516,6 +1621,7 @@
   document.getElementById('btn_kind_curve').onclick = () => setChartKind('curve');
   document.getElementById('btn_kind_heat').onclick = () => setChartKind('heat');
   document.getElementById('btn_heat_day').onclick = () => setHeatGran('day');
+  document.getElementById('btn_heat_hour').onclick = () => setHeatGran('hour');
   document.getElementById('btn_heat_month').onclick = () => setHeatGran('month');
 
   // ===== VPS/浏览器 时区时间 =====
