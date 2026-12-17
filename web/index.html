@@ -257,6 +257,7 @@
       border:1px solid rgba(255,255,255,.10);
       background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 60%);
     }
+    [data-theme="light"] #chart{border-color:rgba(15,23,42,.10)}
     .small{color:var(--muted);font-size:12px;margin-top:10px}
     .hidden{display:none!important}
 
@@ -443,7 +444,9 @@
     }
 
     /* 简洁风格覆盖（减少炫光/动画） */
-    body{background:linear-gradient(180deg,#0f172a,#111827)!important}
+    /* 底色要跟随主题：写死深色会让浅色主题下的深色文字看不见 */
+    body{background:linear-gradient(180deg,#0f172a,#111827)}
+    [data-theme="light"] body{background:linear-gradient(180deg,#f3f5fb,#e8effc)}
     body::before, body::after{display:none!important}
     .logo{animation:none!important;box-shadow:none!important;background:#2563eb!important}
     .badge,.seg button.active,.btn.primary{box-shadow:none!important}
@@ -955,7 +958,6 @@
     const peakText = (view === 'rate')
       ? (peakVal / 1048576).toFixed(1) + ' Mbps'
       : (peakVal / 1024 / 1024 / 1024).toFixed(1) + ' GB';
-    const peakSize = (view === 'rate') ? 58 : 48;
 
     chart.setOption({
       backgroundColor: 'transparent',
@@ -994,7 +996,7 @@
           type: 'slider', xAxisIndex: 0, height: 22, bottom: 18,
           borderColor: cssVar('--cardBorder'),
           fillerColor: 'rgba(78,161,255,.22)',
-          backgroundColor: 'rgba(255,255,255,.06)',
+          backgroundColor: cssVar('--grid'),
           textStyle: { color: cssVar('--muted') }
         }
       ],
@@ -1005,19 +1007,26 @@
           data: s3,
           lineStyle: { width: 2.6, color: accent },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(96,165,250,.30)' },
-            { offset: 1, color: 'rgba(96,165,250,.02)' }
+            { offset: 0, color: 'rgba(96,165,250,.18)' },
+            { offset: 1, color: 'rgba(96,165,250,.01)' }
           ]) },
           markLine: {
             symbol: 'none', silent: true,
             label: { color: cssVar('--muted'), fontSize: 11, position: 'insideEndTop', formatter: '均值' },
-            lineStyle: { color: 'rgba(226,232,240,.45)', type: 'dashed', width: 1.2 },
+            lineStyle: { color: 'rgba(148,163,184,.75)', type: 'dashed', width: 1.2 },
             data: [{ yAxis: avgV }]
           },
           markPoint: {
-            symbol: 'pin', symbolSize: peakSize, symbolOffset: [0, -6],
-            itemStyle: { color: accent2 },
-            label: { color: '#ffffff', fontSize: 10, formatter: peakText },
+            // 用小圆点 + 外置标签：pin 的圆头放不下 '21.1 GB'，文字会被裁掉
+            symbol: 'circle', symbolSize: 10, symbolOffset: [0, -6],
+            itemStyle: { color: accent2, borderColor: cssVar('--text'), borderWidth: 1.5 },
+            label: {
+              show: true, position: 'top', distance: 6,
+              color: accent2, fontSize: 11, fontWeight: 'bold',
+              backgroundColor: tooltipBg, borderColor: tooltipBorder,
+              borderWidth: 1, borderRadius: 6, padding: [2, 6],
+              formatter: peakText
+            },
             data: [{ coord: [peakIdx, s3[peakIdx]] }]
           }
         },
