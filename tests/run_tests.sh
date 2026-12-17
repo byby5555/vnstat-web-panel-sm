@@ -244,6 +244,31 @@ else
 fi
 
 echo
+echo "=== 13. 更新流程的临时目录清理 ==="
+# RETURN trap 会在函数里 source 配置文件后立刻触发，把临时目录删掉，
+# 后续 cp 就会报 cannot stat .../web/. —— 这里锁死只能用 EXIT trap
+if grep -qE 'trap .*RETURN' "$REPO_ROOT/scripts/vnstat-web-admin.sh"; then
+  bad "更新流程不使用 RETURN trap" "$(grep -nE 'trap .*RETURN' "$REPO_ROOT/scripts/vnstat-web-admin.sh" | head -n1)"
+else
+  ok "更新流程不使用 RETURN trap"
+fi
+# 行为验证：把 admin.sh 里真实的 trap 语句拿来复现「函数内 source 配置文件」这一步
+ADMIN_TRAP_LINE="$(grep -E '^[[:space:]]*trap .*(EXIT|RETURN)' "$REPO_ROOT/scripts/vnstat-web-admin.sh" | head -n1 | sed -E 's/^[[:space:]]*//')"
+PROBE_DIR="$(mktemp -d)"
+printf 'X=1\n' > "$PROBE_DIR/conf"
+probe_tmp_survives_source(){
+  local tmp
+  tmp="$(mktemp -d)"
+  eval "$ADMIN_TRAP_LINE"
+  . "$PROBE_DIR/conf"
+  if [ -d "$tmp" ]; then echo kept; else echo gone; fi
+  rm -rf "$tmp"
+  trap 'rm -rf "$TMP_ROOT"' EXIT
+}
+assert_eq "source 配置文件后临时目录不被提前删除" "kept" "$(probe_tmp_survives_source)"
+rm -rf "$PROBE_DIR"
+
+echo
 echo "=== 结果 ==="
 echo "通过: $PASS"
 echo "失败: $FAIL"

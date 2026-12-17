@@ -219,7 +219,9 @@ run_update_installation(){
   esac
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  # 清理必须用 EXIT trap：RETURN trap 会在函数里 source 配置文件（如 /etc/vnstat-web.conf）
+  # 之后立刻触发，把还没拷贝完的临时目录删掉，表现为 cp: cannot stat .../web/.
+  trap "rm -rf '$tmp'" EXIT
 
   echo "下载最新版本..."
   apt-get update -y >/dev/null 2>&1 || true
@@ -379,6 +381,8 @@ EOS
   rm -f /tmp/vnstat-web-auth-check.json
 
   echo "更新完成，各项 HTTP 状态如上"
+  rm -rf "$tmp"
+  trap - EXIT
 }
 
 clean_generated_files(){
