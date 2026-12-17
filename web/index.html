@@ -38,6 +38,8 @@
       /* 热力图色阶：数值越大颜色越重 */
       --hm0: rgba(255,255,255,.06);
       --hm1:#1e3a5f; --hm2:#1d4ed8; --hm3:#3b82f6; --hm4:#93c5fd;
+      /* 格内日号的字色：跟着色阶走，保证对比度 */
+      --hm-fg0:#94a3b8; --hm-fg1:#e2e8f0; --hm-fg2:#e2e8f0; --hm-fg3:#ffffff; --hm-fg4:#0f172a;
     }
 
     [data-theme="light"]{
@@ -71,6 +73,7 @@
       /* 浅色主题下反过来：数值越大颜色越深 */
       --hm0: rgba(15,23,42,.06);
       --hm1:#bfdbfe; --hm2:#93c5fd; --hm3:#60a5fa; --hm4:#2563eb;
+      --hm-fg0:#64748b; --hm-fg1:#0f172a; --hm-fg2:#0f172a; --hm-fg3:#ffffff; --hm-fg4:#ffffff;
     }
 
     *{box-sizing:border-box}
@@ -273,19 +276,23 @@
     .m-metric.accent2 .val{color:var(--accent2)}
 
     /* 热力图 · 按天 */
-    .hm-months{display:flex;gap:3px;font-size:11px;color:var(--muted);margin:0 0 4px 30px;white-space:nowrap;overflow-x:auto;padding-bottom:2px}
-    .hm-months span{flex:0 0 13px;min-width:13px;overflow:visible}
+    .hm-months{display:flex;gap:4px;font-size:11px;color:var(--muted);margin:0 0 4px 30px;white-space:nowrap;overflow-x:auto;padding-bottom:2px}
+    .hm-months span{flex:0 0 24px;min-width:24px;overflow:visible}
     .hm-body{display:flex;gap:6px;align-items:flex-start;min-width:0}
-    .hm-wd{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);flex:0 0 24px}
-    .hm-wd span{height:13px;line-height:13px}
-    .hm-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);gap:3px;overflow-x:auto;padding-bottom:4px;min-width:0;max-width:100%}
-    .hm-cell{width:13px;height:13px;border-radius:3px;background:var(--hm0)}
-    .hm-cell.l1{background:var(--hm1)}
-    .hm-cell.l2{background:var(--hm2)}
-    .hm-cell.l3{background:var(--hm3)}
-    .hm-cell.l4{background:var(--hm4)}
+    .hm-wd{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);flex:0 0 24px}
+    .hm-wd span{height:24px;line-height:24px}
+    .hm-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,24px);gap:4px;overflow-x:auto;padding-bottom:4px;min-width:0;max-width:100%}
+    /* 格内直接写日号，静态也能看出是几号 */
+    .hm-cell{width:24px;height:24px;border-radius:4px;background:var(--hm0);
+      font-size:10px;line-height:24px;text-align:center;color:var(--hm-fg0);overflow:hidden}
+    .hm-cell.l1{background:var(--hm1);color:var(--hm-fg1)}
+    .hm-cell.l2{background:var(--hm2);color:var(--hm-fg2)}
+    .hm-cell.l3{background:var(--hm3);color:var(--hm-fg3)}
+    .hm-cell.l4{background:var(--hm4);color:var(--hm-fg4)}
+    /* 今天：用文字色描边，主题蓝在蓝色格子上看不出来 */
+    .hm-cell.today{box-shadow:0 0 0 2px var(--text);font-weight:700}
     .hm-legend{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
-    .hm-legend i{width:13px;height:13px;border-radius:3px;display:inline-block}
+    .hm-legend i{width:16px;height:16px;border-radius:4px;display:inline-block}
     .hm-legend i.l1{background:var(--hm1)}
     .hm-legend i.l2{background:var(--hm2)}
     .hm-legend i.l3{background:var(--hm3)}
@@ -1146,6 +1153,11 @@
 
   // ===== 热力图：按天 / 按月 =====
   function heatPad(n){ return (n < 10 ? '0' : '') + n; }
+  // 浏览器本地日期（YYYYMMDD 数字键，与 pickDayList 的 key 同口径），用来给「今天」那格描边
+  function todayKey(){
+    const d = new Date();
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  }
   function fmtGB(bytes){ return (Number(bytes)||0) / 1024 / 1024 / 1024; }
   function fmtGBText(bytes){ return fmtGB(bytes).toFixed(2) + ' GB'; }
   function fmtGBText1(bytes){ return fmtGB(bytes).toFixed(1) + ' GB'; }
@@ -1262,6 +1274,8 @@
         if (i >= 0 && i < days.length){
           const lvl = heatLevel(days[i].total, maxDay);
           if (lvl) cell.classList.add('l' + lvl);
+          cell.textContent = String(days[i].d);
+          if (days[i].key === todayKey()) cell.classList.add('today');
           cell.title = days[i].y + '-' + heatPad(days[i].m) + '-' + heatPad(days[i].d) + ' ' + fmtGBText(days[i].total);
         }
         grid.appendChild(cell);
