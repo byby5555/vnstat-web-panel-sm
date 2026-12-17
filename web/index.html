@@ -35,11 +35,15 @@
       --tooltipBg: rgba(15,23,42,.92);
       --tooltipBorder: rgba(255,255,255,.14);
 
-      /* 热力图色阶：数值越大颜色越重 */
-      --hm0: rgba(255,255,255,.06);
-      --hm1:#1e3a5f; --hm2:#1d4ed8; --hm3:#3b82f6; --hm4:#93c5fd;
+      /* 热力图色阶：两套主题用同一组透明度，叠在各自卡片底色上。
+         规则完全一致（数值越大颜色越实），浅色/夜间只是底色不同，观感统一。 */
+      --hm0: rgba(148,163,184,.10);
+      --hm1: rgba(96,165,250,.16);
+      --hm2: rgba(96,165,250,.34);
+      --hm3: rgba(96,165,250,.58);
+      --hm4: rgba(96,165,250,.86);
       /* 格内日号的字色：跟着色阶走，保证对比度 */
-      --hm-fg0:#94a3b8; --hm-fg1:#e2e8f0; --hm-fg2:#e2e8f0; --hm-fg3:#ffffff; --hm-fg4:#0f172a;
+      --hm-fg0:#94a3b8; --hm-fg1:#e2e8f0; --hm-fg2:#e2e8f0; --hm-fg3:#e2e8f0; --hm-fg4:#0b1220;
     }
 
     [data-theme="light"]{
@@ -70,10 +74,8 @@
       --tooltipBg: rgba(255,255,255,.96);
       --tooltipBorder: rgba(15,23,42,.12);
 
-      /* 浅色主题下反过来：数值越大颜色越深 */
-      --hm0: rgba(15,23,42,.06);
-      --hm1:#bfdbfe; --hm2:#93c5fd; --hm3:#60a5fa; --hm4:#2563eb;
-      --hm-fg0:#64748b; --hm-fg1:#0f172a; --hm-fg2:#0f172a; --hm-fg3:#ffffff; --hm-fg4:#ffffff;
+      /* 浅色主题沿用同一组透明度（--hm0..--hm4 不覆盖），只有字色反过来：浅底用深字 */
+      --hm-fg0:#64748b; --hm-fg1:#0f172a; --hm-fg2:#0f172a; --hm-fg3:#0f172a; --hm-fg4:#0f172a;
     }
 
     *{box-sizing:border-box}
@@ -289,8 +291,8 @@
     .hm-cell.l2{background:var(--hm2);color:var(--hm-fg2)}
     .hm-cell.l3{background:var(--hm3);color:var(--hm-fg3)}
     .hm-cell.l4{background:var(--hm4);color:var(--hm-fg4)}
-    /* 今天：用文字色描边，主题蓝在蓝色格子上看不出来 */
-    .hm-cell.today{box-shadow:0 0 0 2px var(--text);font-weight:700}
+    /* 今天：只加粗数字，不加边框（浅色主题下描边会变成一圈黑框） */
+    .hm-cell.today{font-weight:700}
     .hm-legend{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
     .hm-legend i{width:16px;height:16px;border-radius:4px;display:inline-block}
     .hm-legend i.l1{background:var(--hm1)}
@@ -1275,8 +1277,10 @@
           const lvl = heatLevel(days[i].total, maxDay);
           if (lvl) cell.classList.add('l' + lvl);
           cell.textContent = String(days[i].d);
-          if (days[i].key === todayKey()) cell.classList.add('today');
-          cell.title = days[i].y + '-' + heatPad(days[i].m) + '-' + heatPad(days[i].d) + ' ' + fmtGBText(days[i].total);
+          const isToday = (days[i].key === todayKey());
+          if (isToday) cell.classList.add('today');
+          cell.title = days[i].y + '-' + heatPad(days[i].m) + '-' + heatPad(days[i].d)
+            + (isToday ? '（今天）' : '') + ' ' + fmtGBText(days[i].total);
         }
         grid.appendChild(cell);
       }
